@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="420" viewBox="0 0 1600 420" role="img" aria-label="FileDrop — 跨网、安全、可续传的 P2P 文件传输">
+  <defs>
+    <linearGradient id="bg" x1="80" y1="20" x2="1500" y2="420" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0c2418"/>
+      <stop offset="0.52" stop-color="#163a28"/>
+      <stop offset="1" stop-color="#071b12"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="translate(1160 70) rotate(132) scale(610)">
+      <stop stop-color="#6caa77" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#6caa77" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="top" x1="276" y1="112" x2="276" y2="205" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f1ffdc"/>
+      <stop offset="1" stop-color="#dfffbe"/>
+    </linearGradient>
+    <linearGradient id="left" x1="206" y1="160" x2="276" y2="287" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7bd397"/>
+      <stop offset="1" stop-color="#55ba78"/>
+    </linearGradient>
+    <linearGradient id="right" x1="346" y1="160" x2="276" y2="287" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#35a46b"/>
+      <stop offset="1" stop-color="#1e7c52"/>
+    </linearGradient>
+    <pattern id="grid" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M34 0H0V34" fill="none" stroke="#d9ffca" stroke-opacity=".035"/>
+    </pattern>
+    <filter id="soft-shadow" x="-40%" y="-40%" width="180%" height="190%">
+      <feGaussianBlur stdDeviation="17"/>
+    </filter>
+  </defs>
+
+  <rect x="2" y="2" width="1596" height="416" rx="34" fill="url(#bg)"/>
+  <rect x="2" y="2" width="1596" height="416" rx="34" fill="url(#glow)"/>
+  <rect x="2" y="2" width="1596" height="416" rx="34" fill="url(#grid)"/>
+  <rect x="3" y="3" width="1594" height="414" rx="33" fill="none" stroke="#a5d7b4" stroke-opacity=".18" stroke-width="2"/>
+
+  <path d="M930 90a330 330 0 0 1 390 70" fill="none" stroke="#d6ff70" stroke-opacity=".12" stroke-width="3" stroke-linecap="round"/>
+  <path d="M1190 345a360 360 0 0 1-420-75" fill="none" stroke="#d6ff70" stroke-opacity=".08" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="1300" cy="118" r="8" fill="#ff763d"/>
+  <circle cx="1300" cy="118" r="18" fill="#ff763d" fill-opacity=".13"/>
+
+  <ellipse cx="276" cy="300" rx="105" ry="24" fill="#000a06" fill-opacity=".42" filter="url(#soft-shadow)"/>
+  <path d="M276 104 198 153l78 49 78-49Z" fill="url(#top)" stroke="#082015" stroke-width="6" stroke-linejoin="round"/>
+  <path d="m198 153 78 49v100l-78-51Z" fill="url(#left)" stroke="#082015" stroke-width="6" stroke-linejoin="round"/>
+  <path d="m354 153-78 49v100l78-51Z" fill="url(#right)" stroke="#082015" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M276 133 243 165h19v23h28v-23h19Z" fill="#15472e"/>
+
+  <text x="480" y="170" fill="#fffef8" font-family="Segoe UI, Arial, sans-serif" font-size="88" font-weight="720" letter-spacing="-4">FileDrop</text>
+  <text x="484" y="225" fill="#d6ff70" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="28" font-weight="650" letter-spacing="2">跨网 · 加密 · 大文件直达</text>
+  <text x="484" y="273" fill="#b6c8be" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="18">A / B / C 三方协作，云端只交换地址，文件正文 P2P 传输</text>
+
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16" font-weight="600">
+    <rect x="484" y="310" width="118" height="38" rx="19" fill="#ffffff" fill-opacity=".08" stroke="#ffffff" stroke-opacity=".1"/>
+    <text x="543" y="335" text-anchor="middle" fill="#d9e7de">断点续传</text>
+    <rect x="614" y="310" width="118" height="38" rx="19" fill="#ffffff" fill-opacity=".08" stroke="#ffffff" stroke-opacity=".1"/>
+    <text x="673" y="335" text-anchor="middle" fill="#d9e7de">4 路并发</text>
+    <rect x="744" y="310" width="132" height="38" rx="19" fill="#ffffff" fill-opacity=".08" stroke="#ffffff" stroke-opacity=".1"/>
+    <text x="810" y="335" text-anchor="middle" fill="#d9e7de">DTLS 加密</text>
+    <rect x="888" y="310" width="132" height="38" rx="19" fill="#d6ff70"/>
+    <text x="954" y="335" text-anchor="middle" fill="#153522">Windows x64</text>
+  </g>
+</svg>

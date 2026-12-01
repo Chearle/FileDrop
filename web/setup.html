@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f2eb">
+  <title>FileDrop · 首次配置</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="page-glow page-glow-one"></div>
+  <div class="page-glow page-glow-two"></div>
+  <main class="setup-shell">
+    <section class="setup-card">
+      <div class="brand login-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <img src="/favicon.ico" alt="">
+        </span>
+        <span>FileDrop</span>
+      </div>
+      <div class="eyebrow"><span></span>FIRST RUN SETUP</div>
+      <h1>首次配置</h1>
+      <p>选择这台电脑的角色。A 和 C 设置相同的登录密码；A 还会额外设置 B 连接文件时使用的独立密码。</p>
+
+      <form id="setup-form">
+        <fieldset class="role-grid">
+          <legend>这台电脑是</legend>
+          <label class="role-option">
+            <input type="radio" name="role" value="host" checked>
+            <span><strong>A · 接收主机</strong><small>固定保存文件，并等待 B 直连</small></span>
+          </label>
+          <label class="role-option">
+            <input type="radio" name="role" value="signal">
+            <span><strong>C · 公网信令端</strong><small>只交换地址，不转发文件正文</small></span>
+          </label>
+        </fieldset>
+
+        <div class="setup-fields host-fields" id="host-fields">
+          <label for="host-name">A 主机显示名称</label>
+          <input id="host-name" type="text" placeholder="例如：设计部文件主机" autocomplete="organization">
+          <label for="signal-url">C 信令服务器地址</label>
+          <input id="signal-url" type="text" placeholder="http://1.2.3.4:7066" autocomplete="url">
+          <small>填写 C 的公网地址。密码必须与 C 完全一致。</small>
+          <label for="storage-dir" class="field-gap">A 文件保存位置</label>
+          <div class="path-picker">
+            <input id="storage-dir" type="text" placeholder="默认：EXE 同目录 data">
+            <button id="pick-folder" type="button">选择文件夹</button>
+          </div>
+          <small>该目录只用于 A 接收文件；C 端保持固定 data-signal。</small>
+          <label for="connect-password" class="field-gap">A 主机连接密码</label>
+          <input id="connect-password" type="password" minlength="8" autocomplete="new-password">
+          <small>B 在主机列表中点击连接后，需要再次输入这个独立密码。</small>
+          <label for="connect-confirm">再次输入连接密码</label>
+          <input id="connect-confirm" type="password" minlength="8" autocomplete="new-password">
+        </div>
+
+        <div class="setup-fields signal-fields" id="signal-fields" hidden>
+          <label class="check-line">
+            <input id="enable-turn" type="checkbox">
+            <span>启用 TURN 兜底（P2P 直连失败时使用）</span>
+          </label>
+          <div id="turn-fields" hidden>
+            <label for="public-ip">C 公网 IPv4</label>
+            <input id="public-ip" type="text" placeholder="1.2.3.4" autocomplete="off">
+            <small>TURN 会占用 C 的 3 Mbps 带宽，仅在直连失败时使用。</small>
+          </div>
+        </div>
+
+        <div class="setup-fields">
+          <label for="setup-password">统一访问密码</label>
+          <input id="setup-password" type="password" minlength="8" autocomplete="new-password">
+          <small>至少 8 位。密码不会以明文保存。</small>
+        </div>
+        <div class="setup-fields">
+          <label for="setup-confirm">再次输入密码</label>
+          <input id="setup-confirm" type="password" minlength="8" autocomplete="new-password">
+        </div>
+
+        <button class="login-submit" id="setup-submit" type="submit">完成配置并启动</button>
+        <button class="auth-reset" id="reset-auth" type="button" hidden>清除旧密码并重新设置</button>
+        <p class="login-error" id="setup-error" role="alert"></p>
+      </form>
+      <div class="login-note">配置保存在 EXE 同目录；A 的 C 密码使用 Windows DPAPI 加密。</div>
+    </section>
+  </main>
+  <script src="/setup.js" defer></script>
+</body>
+</html>

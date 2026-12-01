@@ -1,0 +1,6 @@
+* text=auto
+*.exe binary
+*.ico binary
+*.png binary
+*.syso binary
+*.zip binary

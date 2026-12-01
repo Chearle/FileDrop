@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f2eb">
+  <title>FileDrop · 异地直传</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="page-glow page-glow-one"></div>
+  <div class="page-glow page-glow-two"></div>
+
+  <div class="app-shell remote-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="FileDrop">
+        <span class="brand-mark" aria-hidden="true">
+          <img src="/favicon.ico" alt="">
+        </span>
+        <span>FileDrop <small>REMOTE</small></span>
+      </a>
+      <div class="connection" id="connection">
+        <span class="connection-dot"></span>
+        <span id="connection-text">准备连接主机</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="remote-hero">
+        <div>
+          <div class="eyebrow"><span></span>PEER-TO-PEER · DIRECT</div>
+          <h1>文件直达<br><em>A 主机。</em></h1>
+          <p>云端只交换连接地址；大文件正文通过 P2P 加密通道传输，不占用云服务器带宽。</p>
+        </div>
+        <aside class="route-card">
+          <div class="route-row">
+            <span>当前设备</span>
+            <strong>B · 异网副机</strong>
+          </div>
+          <div class="route-arrow">↓ WebRTC DataChannel ↓</div>
+          <div class="route-row">
+            <span>接收设备</span>
+            <strong id="host-state">等待连接</strong>
+          </div>
+          <div class="route-foot">房间 <code id="room-code">—</code></div>
+        </aside>
+      </section>
+
+      <section class="host-discovery" id="host-discovery">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">ONLINE HOSTS</span>
+            <h2>可连接主机</h2>
+          </div>
+          <button class="icon-button" id="refresh-hosts" type="button" title="刷新在线主机" aria-label="刷新在线主机">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5M6.1 9a7 7 0 0 1 11.7-2L20 9M4 15l2.2 2A7 7 0 0 0 18 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+        <p class="host-discovery-note">登录 C 只显示在线主机；连接文件前还需要输入该主机的独立连接密码。</p>
+        <div class="host-list" id="host-list">
+          <div class="empty-state"><span class="empty-spinner"></span><p>正在查找在线 A 主机</p></div>
+        </div>
+      </section>
+
+      <section class="connection-card" id="connection-card">
+        <div class="connection-message">
+          <span class="signal-pulse"></span>
+          <div>
+            <strong id="connect-title">正在寻找 A 主机</strong>
+            <p id="connect-detail">通过云端信令交换 WebRTC 地址，文件不会经过云端。</p>
+          </div>
+        </div>
+        <button class="primary-button" id="connect-button" type="button">重新选择主机</button>
+      </section>
+
+      <section class="transfer-card remote-transfer" aria-labelledby="upload-heading">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">P2P UPLOAD</span>
+            <h2 id="upload-heading">发送到 A 主机</h2>
+          </div>
+          <span class="limit-pill" id="upload-limit">等待连接</span>
+        </div>
+        <button class="dropzone remote-dropzone" id="dropzone" type="button" disabled>
+          <input id="file-input" type="file" multiple hidden>
+          <span class="upload-glyph" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="drop-title">连接后拖放文件</span>
+          <span class="drop-caption">分片续传 · 4 路并发 · SHA-256 校验</span>
+        </button>
+        <div class="queue" id="queue" aria-live="polite"></div>
+      </section>
+
+      <section class="library" aria-labelledby="library-heading">
+        <div class="section-heading library-heading">
+          <div>
+            <span class="section-kicker">REMOTE FILES</span>
+            <h2 id="library-heading">A 主机文件</h2>
+          </div>
+          <button class="icon-button" id="refresh-files" type="button" title="刷新文件列表" aria-label="刷新文件列表">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5M6.1 9a7 7 0 0 1 11.7-2L20 9M4 15l2.2 2A7 7 0 0 0 18 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="library-summary">
+          <span id="file-count">0 个文件</span>
+          <span class="summary-rule"></span>
+          <span id="total-size">0 B</span>
+        </div>
+        <div class="file-list" id="file-list">
+          <div class="empty-state"><p>连接 A 主机后读取文件列表</p></div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>B 仅可上传与读取，不能删除 A 上的文件。</span>
+      <span class="footer-status">信令经 C 转发 · 文件正文 P2P DTLS 加密直连</span>
+    </footer>
+  </div>
+
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+  <div class="drop-overlay" id="drop-overlay"><div>松开即可加入上传队列</div></div>
+  <dialog class="connect-dialog" id="connect-dialog">
+    <form method="dialog" id="connect-form">
+      <span class="section-kicker">HOST PASSWORD</span>
+      <h2>连接到 <span id="connect-host-name">A 主机</span></h2>
+      <p>请输入该 A 主机单独设置的连接密码。C 的登录密码不能替代连接密码。</p>
+      <label for="host-password">主机连接密码</label>
+      <input id="host-password" type="password" minlength="8" autocomplete="current-password" required>
+      <p class="login-error" id="host-password-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button class="secondary-button" id="cancel-connect" type="button">取消</button>
+        <button class="primary-button" id="confirm-connect" type="submit">连接主机</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="/remote.js" defer></script>
+</body>
+</html>

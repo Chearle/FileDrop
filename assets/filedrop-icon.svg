@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="FileDrop icon">
+  <defs>
+    <linearGradient id="bg" x1="176" y1="120" x2="848" y2="904" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1b3025"/>
+      <stop offset="1" stop-color="#082217"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="translate(350 310) rotate(47) scale(460)">
+      <stop stop-color="#4f9b69" stop-opacity=".26"/>
+      <stop offset="1" stop-color="#4f9b69" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="top" x1="512" y1="285" x2="512" y2="507" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f2ffdf"/>
+      <stop offset="1" stop-color="#dfffbf"/>
+    </linearGradient>
+    <linearGradient id="left" x1="337" y1="398" x2="512" y2="725" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7bd397"/>
+      <stop offset="1" stop-color="#57bb79"/>
+    </linearGradient>
+    <linearGradient id="right" x1="687" y1="398" x2="512" y2="725" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#35a46b"/>
+      <stop offset="1" stop-color="#1f7f54"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feGaussianBlur stdDeviation="34"/>
+    </filter>
+  </defs>
+  <rect x="46" y="46" width="932" height="932" rx="227" fill="url(#bg)"/>
+  <rect x="46" y="46" width="932" height="932" rx="227" fill="url(#glow)"/>
+  <rect x="51" y="51" width="922" height="922" rx="222" fill="none" stroke="#85b594" stroke-opacity=".28" stroke-width="6"/>
+  <ellipse cx="512" cy="732" rx="250" ry="66" fill="#000d08" fill-opacity=".38" filter="url(#shadow)"/>
+  <path d="M512 285 337 398 512 507 687 398Z" fill="url(#top)" stroke="#0a2b1d" stroke-width="13" stroke-linejoin="round"/>
+  <path d="m337 398 175 109v220L337 614Z" fill="url(#left)" stroke="#0a2b1d" stroke-width="13" stroke-linejoin="round"/>
+  <path d="m687 398-175 109v220l175-113Z" fill="url(#right)" stroke="#0a2b1d" stroke-width="13" stroke-linejoin="round"/>
+  <path d="M512 358 442 425h41v48h58v-48h41Z" fill="#14472d"/>
+  <circle cx="745" cy="268" r="28" fill="#ff763d"/>
+  <circle cx="738" cy="261" r="12" fill="#ffd1b0" fill-opacity=".85"/>
+  <path d="M202 514a328 328 0 0 1 76-193" fill="none" stroke="#dcffc5" stroke-opacity=".16" stroke-width="5" stroke-linecap="round"/>
+</svg>

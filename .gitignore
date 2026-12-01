@@ -1,0 +1,13 @@
+/data/
+/.logs/
+/*.exe
+/filedrop
+/.idea/
+/.vscode/
+/dist/
+/assets/exe-icon-extracted.png
+/assets/filedrop-*.png
+/scripts/verify-sha256-worker.mjs
+**/*_test.go
+/pack.ps1
+/packaging/linux/

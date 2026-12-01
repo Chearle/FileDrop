@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f2eb">
+  <title>FileDrop · 高速文件中转</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="page-glow page-glow-one"></div>
+  <div class="page-glow page-glow-two"></div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="FileDrop 首页">
+        <span class="brand-mark" aria-hidden="true">
+          <img src="/favicon.ico" alt="">
+        </span>
+        <span>FileDrop</span>
+      </a>
+      <div class="connection" id="connection" title="正在连接服务端">
+        <span class="connection-dot"></span>
+        <span id="connection-text">正在连接</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="eyebrow"><span></span>DIRECT · PRIVATE · FAST</div>
+        <h1>把文件，<br><em>稳稳送到。</em></h1>
+        <p>分片并发、断点续传与哈希秒传，专为单个大文件设计。支持 Tailscale 私网与加密隧道跨网访问。</p>
+        <div class="feature-strip" aria-label="核心能力">
+          <span>断点续传</span>
+          <span>多路并发</span>
+          <span>SHA-256 校验</span>
+          <span>DTLS 加密直传</span>
+        </div>
+      </section>
+
+      <section class="share-panel" id="share-panel" hidden>
+        <div class="share-copy">
+          <span class="section-kicker">REMOTE LINK</span>
+          <strong>B 的登录入口</strong>
+          <p>把下面地址发给 B。B 登录后会看到当前在线主机，再选择本机并输入连接密码。</p>
+        </div>
+        <div class="share-controls">
+          <input id="join-url" type="text" readonly aria-label="异地客户端地址">
+          <button class="primary-button" id="copy-join-url" type="button">复制链接</button>
+        </div>
+        <span class="share-status" id="share-status">正在连接信令服务器</span>
+      </section>
+
+      <section class="transfer-card" aria-labelledby="upload-heading">
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">UPLOAD</span>
+            <h2 id="upload-heading">上传文件</h2>
+          </div>
+          <span class="limit-pill" id="upload-limit">读取限制中</span>
+        </div>
+
+        <button class="dropzone" id="dropzone" type="button">
+          <input id="file-input" type="file" multiple hidden>
+          <span class="upload-glyph" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="drop-title">拖放文件到这里</span>
+          <span class="drop-caption">或点击选择，可同时添加多个文件</span>
+        </button>
+
+        <div class="queue" id="queue" aria-live="polite"></div>
+      </section>
+
+      <section class="library" aria-labelledby="library-heading">
+        <div class="section-heading library-heading">
+          <div>
+            <span class="section-kicker">RECEIVED</span>
+            <h2 id="library-heading">已接收文件</h2>
+          </div>
+          <div class="library-actions">
+            <label class="search">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                <path d="m16 16 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              <input id="file-search" type="search" placeholder="搜索文件" autocomplete="off">
+            </label>
+            <button class="icon-button" id="refresh-files" type="button" title="刷新文件列表" aria-label="刷新文件列表">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 7v5h-5M4 17v-5h5M6.1 9a7 7 0 0 1 11.7-2L20 9M4 15l2.2 2A7 7 0 0 0 18 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="library-summary">
+          <span id="file-count">0 个文件</span>
+          <span class="summary-rule"></span>
+          <span id="total-size">0 B</span>
+        </div>
+        <div class="file-list" id="file-list">
+          <div class="empty-state">
+            <span class="empty-spinner"></span>
+            <p>正在读取文件列表</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>文件只会上传和读取，客户端不具备删除能力。</span>
+      <span class="footer-status" id="footer-status">服务端存储 · 传输已就绪</span>
+    </footer>
+  </div>
+
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+  <div class="drop-overlay" id="drop-overlay">
+    <div>松开即可加入上传队列</div>
+  </div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
