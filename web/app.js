@@ -9,7 +9,8 @@ const state = {
   tasks: [],
   activeTasks: 0,
   files: [],
-  queueLimit: 2
+  queueLimit: 2,
+  redirecting: false
 };
 
 function newID() {
@@ -75,6 +76,12 @@ async function api(url, options = {}) {
     headers.set("Content-Type", "application/json");
   }
   const response = await fetch(url, { ...options, headers });
+  if (response.status === 401) {
+    state.redirecting = true;
+    const next = `${location.pathname}${location.search}`;
+    location.replace(`/login?next=${encodeURIComponent(next)}`);
+    throw new Error("登录已过期");
+  }
   const contentType = response.headers.get("content-type") || "";
   const payload = contentType.includes("application/json") ? await response.json() : null;
   if (!response.ok) {
@@ -425,6 +432,7 @@ async function loadFiles(showError = true) {
       ? `${state.activeTasks} 个任务处理中 · 最多 ${state.info.maxParallel} 路并发`
       : `服务端存储 · ${state.files.length} 个文件`;
   } catch (error) {
+    if (state.redirecting) return;
     setConnection("offline", "连接中断");
     if (showError) {
       renderLibraryError();

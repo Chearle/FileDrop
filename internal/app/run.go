@@ -43,6 +43,8 @@ type Config struct {
 	ConnectSalt        []byte
 	ConnectHash        []byte
 	ConnectIterations  int
+	HostAccessKey      string
+	HostToken          string
 }
 
 func loadConfig() Config {

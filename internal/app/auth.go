@@ -209,6 +209,10 @@ func (s *Server) authenticated(r *http.Request) bool {
 
 func (s *Server) authGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.validHostRequest(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if s.auth == nil || s.authenticated(r) {
 			next.ServeHTTP(w, r)
 			return
@@ -227,7 +231,8 @@ func (s *Server) authGate(next http.Handler) http.Handler {
 
 func isPublicAuthPath(path string) bool {
 	switch path {
-	case "/api/login", "/api/auth/status", "/login", "/login.html", "/login.js", "/styles.css", "/favicon.ico":
+	case "/api/login", "/api/auth/status", "/api/host/enroll",
+		"/login", "/login.html", "/login.js", "/styles.css", "/favicon.ico":
 		return true
 	}
 	return false

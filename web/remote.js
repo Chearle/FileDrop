@@ -25,7 +25,8 @@ const state = {
   pending: new Map(),
   ackWaiters: new Map(),
   clientId: "",
-  download: null
+  download: null,
+  redirecting: false
 };
 
 function newID() {
@@ -62,7 +63,14 @@ const el = {
   connectHostName: document.querySelector("#connect-host-name"),
   hostPassword: document.querySelector("#host-password"),
   hostPasswordError: document.querySelector("#host-password-error"),
-  cancelConnect: document.querySelector("#cancel-connect")
+  cancelConnect: document.querySelector("#cancel-connect"),
+  hostAccessPanel: document.querySelector("#host-access-panel"),
+  hostAccessKey: document.querySelector("#host-access-key"),
+  hostAccessLink: document.querySelector("#host-access-link"),
+  hostLinkRow: document.querySelector("#host-link-row"),
+  copyHostKey: document.querySelector("#copy-host-key"),
+  copyHostLink: document.querySelector("#copy-host-link"),
+  refreshHostKey: document.querySelector("#refresh-host-key")
 };
 
 function formatBytes(value) {
@@ -105,11 +113,37 @@ async function api(pathName, options = {}) {
     headers.set("Content-Type", "application/json");
   }
   const response = await fetch(pathName, { ...options, headers, cache: "no-store" });
+  if (response.status === 401) {
+    state.redirecting = true;
+    const next = `${location.pathname}${location.search}`;
+    location.replace(`/login?next=${encodeURIComponent(next)}`);
+    throw new Error("登录已过期");
+  }
   const payload = (response.headers.get("content-type") || "").includes("application/json")
     ? await response.json()
     : null;
   if (!response.ok) throw new Error(payload?.error || `请求失败 (${response.status})`);
   return payload;
+}
+
+function applyHostAccess(info) {
+  if (!info?.hostAccess) {
+    el.hostAccessPanel.hidden = true;
+    return;
+  }
+  el.hostAccessPanel.hidden = false;
+  el.hostAccessKey.value = info.hostAccess.key || "";
+  el.hostAccessLink.value = info.hostAccess.link || "";
+  el.hostLinkRow.hidden = !el.hostAccessLink.value;
+}
+
+async function refreshHostAccess() {
+  try {
+    const info = await api("/api/info");
+    applyHostAccess(info);
+  } catch (error) {
+    if (!state.redirecting) toast(error.message, "error");
+  }
 }
 
 async function loadHosts(openRequestedRoom = false) {
@@ -124,6 +158,7 @@ async function loadHosts(openRequestedRoom = false) {
       else setConnection("offline", "主机不在线", "找不到链接对应的主机", "请从在线主机列表重新选择。");
     }
   } catch (error) {
+    if (state.redirecting) return;
     setConnection("offline", "读取失败", "无法读取在线主机", error.message);
     toast(error.message, "error");
   }
@@ -701,6 +736,19 @@ function disconnectPeer() {
 }
 
 el.roomCode.textContent = state.room ? `${state.room.slice(0, 8)}…` : "无";
+async function copyField(input, button, label) {
+  try {
+    await navigator.clipboard.writeText(input.value);
+    button.textContent = "已复制";
+    setTimeout(() => { button.textContent = label; }, 1300);
+  } catch {
+    input.select();
+    document.execCommand("copy");
+  }
+}
+el.copyHostKey.addEventListener("click", () => copyField(el.hostAccessKey, el.copyHostKey, "复制 Key"));
+el.copyHostLink.addEventListener("click", () => copyField(el.hostAccessLink, el.copyHostLink, "复制链接"));
+el.refreshHostKey.addEventListener("click", refreshHostAccess);
 el.connectButton.addEventListener("click", () => {
   if (state.pc) {
     disconnectPeer();
@@ -765,13 +813,19 @@ document.addEventListener("drop", event => {
 
 api("/api/info").then(info => {
   state.info = info;
+  applyHostAccess(info);
   el.uploadLimit.textContent = `单文件上限 ${formatBytes(info.maxUpload)}`;
   loadHosts(Boolean(state.room));
 }).catch(error => {
   setConnection("offline", "信令不可用", "无法读取信令配置", error.message);
 });
 setInterval(() => {
-  if (!state.connected && !state.connecting && !el.connectDialog.open) {
+  if (!state.redirecting && !state.connected && !state.connecting && !el.connectDialog.open) {
     loadHosts();
+  }
+}, 5000);
+setInterval(() => {
+  if (!el.hostAccessPanel.hidden && !state.redirecting) {
+    refreshHostAccess();
   }
 }, 5000);

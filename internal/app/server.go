@@ -17,22 +17,25 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	webui "filedrop/web"
 )
 
 type Server struct {
-	cfg       Config
-	storage   string
-	runtime   string
-	uploads   *UploadStore
-	fileIndex *FileIndex
-	signaling *SignalingServer
-	turn      *TurnService
-	p2p       *PeerAgent
-	auth      *AuthManager
-	handler   http.Handler
+	cfg        Config
+	storage    string
+	runtime    string
+	uploads    *UploadStore
+	fileIndex  *FileIndex
+	signaling  *SignalingServer
+	turn       *TurnService
+	p2p        *PeerAgent
+	auth       *AuthManager
+	hostMu     sync.Mutex
+	hostTokens *hostTokenFile
+	handler    http.Handler
 }
 
 func NewServer(cfg Config) (*Server, error) {
@@ -92,6 +95,10 @@ func NewServer(cfg Config) (*Server, error) {
 		if err != nil {
 			return nil, err
 		}
+		app.hostTokens, err = openHostTokenFile(filepath.Join(runtimeDir, ".host-tokens.json"))
+		if err != nil {
+			return nil, fmt.Errorf("读取 A 接入凭据失败：%w", err)
+		}
 	}
 	app.handler = app.routes()
 	return app, nil
@@ -136,6 +143,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/login", s.handleLogin)
 	mux.HandleFunc("POST /api/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/auth/status", s.handleAuthStatus)
+	mux.HandleFunc("POST /api/host/enroll", s.handleHostEnroll)
 	mux.HandleFunc("GET /login", s.serveLoginPage)
 	mux.HandleFunc("GET /api/files", s.handleListFiles)
 	mux.HandleFunc("POST /api/files/check", s.handleCheckFile)
@@ -177,7 +185,7 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) handleInfo(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	payload := map[string]any{
 		"mode":          s.cfg.Mode,
 		"chunkSize":     s.cfg.ChunkSize,
@@ -188,6 +196,9 @@ func (s *Server) handleInfo(w http.ResponseWriter, _ *http.Request) {
 	}
 	if s.p2p != nil {
 		payload["peer"] = s.p2p.Status()
+	}
+	if hostAccess := s.hostAccessInfo(r); hostAccess != nil {
+		payload["hostAccess"] = hostAccess
 	}
 	writeJSON(w, http.StatusOK, payload)
 }

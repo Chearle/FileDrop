@@ -7,6 +7,10 @@ const errorText = document.querySelector("#login-error");
 const toggle = document.querySelector("#toggle-password");
 
 const nextURL = () => {
+  const requested = new URLSearchParams(location.search).get("next");
+  if (requested && requested.startsWith("/") && !requested.startsWith("//")) {
+    return requested;
+  }
   if (location.pathname === "/login") return "/";
   return `${location.pathname}${location.search}`;
 };

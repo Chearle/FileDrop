@@ -4,7 +4,6 @@ const form = document.querySelector("#setup-form");
 const hostFields = document.querySelector("#host-fields");
 const signalFields = document.querySelector("#signal-fields");
 const enableTurn = document.querySelector("#enable-turn");
-const turnFields = document.querySelector("#turn-fields");
 const submit = document.querySelector("#setup-submit");
 const errorText = document.querySelector("#setup-error");
 const storageDir = document.querySelector("#storage-dir");
@@ -27,14 +26,10 @@ function updateRole() {
   const isHost = selectedRole() === "host";
   hostFields.hidden = !isHost;
   signalFields.hidden = isHost;
-}
-
-function updateTurn() {
-  turnFields.hidden = !enableTurn.checked;
+  document.querySelector("#access-password-label").textContent = isHost ? "A 本地管理密码" : "C 登录密码";
 }
 
 form.querySelectorAll('input[name="role"]').forEach(input => input.addEventListener("change", updateRole));
-enableTurn.addEventListener("change", updateTurn);
 
 async function browseFolders(path) {
   folderError.textContent = "";
@@ -135,6 +130,7 @@ form.addEventListener("submit", async event => {
         role: selectedRole(),
         password,
         signalUrl: document.querySelector("#signal-url").value,
+        hostAccessKey: document.querySelector("#host-access-key").value,
         publicIp: document.querySelector("#public-ip").value,
         enableTurn: enableTurn.checked,
         storageDir: storageDir.value,
@@ -192,4 +188,3 @@ resetAuth.addEventListener("click", async () => {
 });
 
 updateRole();
-updateTurn();

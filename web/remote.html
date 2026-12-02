@@ -47,6 +47,29 @@
         </aside>
       </section>
 
+      <section class="host-access-panel" id="host-access-panel" hidden>
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker">HOST ENROLLMENT</span>
+            <h2>A 接入 Key</h2>
+          </div>
+          <button class="icon-button" id="refresh-host-key" type="button" title="刷新 Key" aria-label="刷新 A 接入 Key">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5M6.1 9a7 7 0 0 1 11.7-2L20 9M4 15l2.2 2A7 7 0 0 0 18 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+        <p>把 Key 或接入链接粘贴到 A 主机配置页。Key 成功使用一次后会立即刷新。</p>
+        <div class="host-key-row">
+          <label for="host-access-key">一次性 Key</label>
+          <div><input id="host-access-key" type="text" readonly><button id="copy-host-key" type="button">复制 Key</button></div>
+        </div>
+        <div class="host-key-row" id="host-link-row" hidden>
+          <label for="host-access-link">A 接入链接</label>
+          <div><input id="host-access-link" type="text" readonly><button id="copy-host-link" type="button">复制链接</button></div>
+        </div>
+      </section>
+
       <section class="host-discovery" id="host-discovery">
         <div class="section-heading">
           <div>

@@ -51,6 +51,7 @@ type PeerAgent struct {
 	cancel         context.CancelFunc
 	client         *http.Client
 	signalPassword string
+	hostToken      string
 
 	mu                  sync.Mutex
 	signalAuthMu        sync.Mutex
@@ -70,6 +71,7 @@ func NewPeerAgent(app *Server) *PeerAgent {
 		signalURL:      app.cfg.SignalURL,
 		roomID:         app.cfg.RoomID,
 		signalPassword: app.cfg.SignalPassword,
+		hostToken:      app.cfg.HostToken,
 		ctx:            ctx,
 		cancel:         cancel,
 		client:         &http.Client{Timeout: 40 * time.Second, Jar: jar},
@@ -212,6 +214,7 @@ func (a *PeerAgent) pollOffers() ([]signalOffer, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.authorizeHostRequest(req)
 	resp, err := a.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("连接信令服务器失败: %w", err)
@@ -248,6 +251,10 @@ func (a *PeerAgent) ensureSignalLogin(force bool) error {
 	a.signalAuthMu.Lock()
 	defer a.signalAuthMu.Unlock()
 	if a.signalAuthenticated && !force {
+		return nil
+	}
+	if a.hostToken != "" {
+		a.signalAuthenticated = true
 		return nil
 	}
 	if a.signalPassword == "" {
@@ -385,6 +392,7 @@ func (a *PeerAgent) iceConfig() []webrtc.ICEServer {
 	endpoint := a.signalURL + "/api/ice?room=" + url.QueryEscape(a.roomID)
 	req, err := http.NewRequestWithContext(a.ctx, http.MethodGet, endpoint, nil)
 	if err == nil {
+		a.authorizeHostRequest(req)
 		resp, requestErr := a.client.Do(req)
 		if requestErr == nil {
 			defer resp.Body.Close()
@@ -424,6 +432,7 @@ func (a *PeerAgent) postAnswer(clientID, sdp string) error {
 	if err != nil {
 		return err
 	}
+	a.authorizeHostRequest(req)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := a.client.Do(req)
 	if err != nil {
@@ -437,6 +446,12 @@ func (a *PeerAgent) postAnswer(clientID, sdp string) error {
 		return fmt.Errorf("answer rejected with status %d", resp.StatusCode)
 	}
 	return nil
+}
+
+func (a *PeerAgent) authorizeHostRequest(request *http.Request) {
+	if a.hostToken != "" {
+		request.Header.Set(hostTokenHeader, a.hostToken)
+	}
 }
 
 func (a *PeerAgent) removeConnection(state *peerConnectionState) {

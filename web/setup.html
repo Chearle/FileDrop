@@ -21,7 +21,7 @@
       </div>
       <div class="eyebrow"><span></span>FIRST RUN SETUP</div>
       <h1>首次配置</h1>
-      <p>选择这台电脑的角色。A 和 C 设置相同的登录密码；A 还会额外设置 B 连接文件时使用的独立密码。</p>
+      <p>A 使用 C 本机页面提供的一次性 Key 接入；C 登录密码和 A 本地管理密码互不相同。</p>
 
       <form id="setup-form">
         <fieldset class="role-grid">
@@ -39,9 +39,12 @@
         <div class="setup-fields host-fields" id="host-fields">
           <label for="host-name">A 主机显示名称</label>
           <input id="host-name" type="text" placeholder="例如：设计部文件主机" autocomplete="organization">
-          <label for="signal-url">C 信令服务器地址</label>
-          <input id="signal-url" type="text" placeholder="http://1.2.3.4:7066" autocomplete="url">
-          <small>填写 C 的公网地址。密码必须与 C 完全一致。</small>
+          <label for="signal-url">C 地址或 A 接入链接</label>
+          <input id="signal-url" type="text" placeholder="http://1.2.3.4:7066 或完整接入链接" autocomplete="url">
+          <small>可以直接粘贴 C 本机页面生成的完整 A 接入链接。</small>
+          <label for="host-access-key" class="field-gap">A 接入 Key</label>
+          <input id="host-access-key" type="text" placeholder="如果链接中已包含 Key，可留空" autocomplete="off">
+          <small>Key 只能成功使用一次；A 注册后 C 会立即刷新新 Key。</small>
           <label for="storage-dir" class="field-gap">A 文件保存位置</label>
           <div class="path-picker">
             <input id="storage-dir" type="text" placeholder="默认：EXE 同目录 data">
@@ -56,21 +59,19 @@
         </div>
 
         <div class="setup-fields signal-fields" id="signal-fields" hidden>
+          <label for="public-ip">C 公网 IPv4</label>
+          <input id="public-ip" type="text" placeholder="1.2.3.4" autocomplete="off">
+          <small>用于生成 A 接入链接，也可用于 TURN 兜底。</small>
           <label class="check-line">
             <input id="enable-turn" type="checkbox">
             <span>启用 TURN 兜底（P2P 直连失败时使用）</span>
           </label>
-          <div id="turn-fields" hidden>
-            <label for="public-ip">C 公网 IPv4</label>
-            <input id="public-ip" type="text" placeholder="1.2.3.4" autocomplete="off">
-            <small>TURN 会占用 C 的 3 Mbps 带宽，仅在直连失败时使用。</small>
-          </div>
         </div>
 
         <div class="setup-fields">
-          <label for="setup-password">统一访问密码</label>
+          <label for="setup-password" id="access-password-label">A 本地管理密码</label>
           <input id="setup-password" type="password" minlength="8" autocomplete="new-password">
-          <small>至少 8 位。密码不会以明文保存。</small>
+          <small>至少 8 位，只用于登录本机当前角色的管理页面。</small>
         </div>
         <div class="setup-fields">
           <label for="setup-confirm">再次输入密码</label>
@@ -81,7 +82,7 @@
         <button class="auth-reset" id="reset-auth" type="button" hidden>清除旧密码并重新设置</button>
         <p class="login-error" id="setup-error" role="alert"></p>
       </form>
-      <div class="login-note">配置保存在 EXE 同目录；A 的 C 密码使用 Windows DPAPI 加密。</div>
+      <div class="login-note">C 的一次性 Key 使用后会刷新；A 随后保存独立设备 Token。</div>
     </section>
   </main>
   <dialog class="folder-dialog" id="folder-dialog">

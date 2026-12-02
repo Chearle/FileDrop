@@ -26,6 +26,7 @@ const configFileName = "filedrop-config.json"
 type savedConfig struct {
 	Version                 int    `json:"version"`
 	Role                    string `json:"role"`
+	RoomID                  string `json:"roomId,omitempty"`
 	SignalURL               string `json:"signalUrl,omitempty"`
 	PublicIP                string `json:"publicIp,omitempty"`
 	StorageDir              string `json:"storageDir,omitempty"`
@@ -34,6 +35,8 @@ type savedConfig struct {
 	ConnectSalt             []byte `json:"connectSalt,omitempty"`
 	ConnectHash             []byte `json:"connectHash,omitempty"`
 	ConnectIterations       int    `json:"connectIterations,omitempty"`
+	HostAccessKey           string `json:"hostAccessKey,omitempty"`
+	HostToken               string `json:"hostToken,omitempty"`
 }
 
 func executableDir() (string, error) {
@@ -132,6 +135,20 @@ func configFromSaved(path string) (Config, error) {
 	cfg.ConnectSalt = saved.ConnectSalt
 	cfg.ConnectHash = saved.ConnectHash
 	cfg.ConnectIterations = saved.ConnectIterations
+	cfg.HostAccessKey = saved.HostAccessKey
+	cfg.HostToken = saved.HostToken
+	if saved.Role == "host" {
+		cfg.RoomID = saved.RoomID
+	} else if cfg.HostAccessKey == "" {
+		cfg.HostAccessKey, err = newHostAccessKey()
+		if err != nil {
+			return cfg, err
+		}
+		saved.HostAccessKey = cfg.HostAccessKey
+		if err := saveConfig(path, saved); err != nil {
+			return cfg, fmt.Errorf("生成 A 接入 Key 后保存配置失败：%w", err)
+		}
+	}
 	if saved.Role == "host" && saved.EncryptedSignalPassword != "" {
 		cfg.SignalPassword, err = unprotectSecret(saved.EncryptedSignalPassword, cfg.RuntimeDir)
 		if err != nil {
@@ -163,6 +180,7 @@ type setupRequest struct {
 	StorageDir      string `json:"storageDir"`
 	HostName        string `json:"hostName"`
 	ConnectPassword string `json:"connectPassword"`
+	HostAccessKey   string `json:"hostAccessKey"`
 }
 
 func runSetupWizard(configPath string) error {
@@ -252,23 +270,37 @@ func runSetupWizard(configPath string) error {
 
 		saved := savedConfig{Role: req.Role, Version: 1}
 		if req.Role == "signal" {
-			if req.EnableTURN {
+			if strings.TrimSpace(req.PublicIP) != "" {
 				if net.ParseIP(req.PublicIP) == nil {
 					writeError(w, http.StatusBadRequest, "C 公网 IPv4 格式不正确")
 					return
 				}
 				saved.PublicIP = strings.TrimSpace(req.PublicIP)
 			}
+			if req.EnableTURN && saved.PublicIP == "" {
+				writeError(w, http.StatusBadRequest, "启用 TURN 时必须填写 C 公网 IPv4")
+				return
+			}
+			saved.HostAccessKey, err = newHostAccessKey()
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "无法生成 A 接入 Key")
+				return
+			}
 		} else {
 			saved.StorageDir = storage
-			saved.SignalURL = normalizeURL(req.SignalURL)
-			if saved.SignalURL == "" {
+			signalURL, accessKey := parseHostAccessInput(req.SignalURL, req.HostAccessKey)
+			saved.SignalURL = signalURL
+			if signalURL == "" {
 				writeError(w, http.StatusBadRequest, "A 主机必须填写 C 的信令地址")
 				return
 			}
-			if err := verifySignalPassword(saved.SignalURL, req.Password); err != nil {
-				writeError(w, http.StatusBadRequest,
-					"无法登录 C。请确认 C 已启动、地址正确，并且 A 与 C 的密码完全相同。")
+			if accessKey == "" {
+				writeError(w, http.StatusBadRequest, "请填写 C 提供的 A 接入 Key")
+				return
+			}
+			enrollment, err := enrollHost(signalURL, accessKey, strings.TrimSpace(req.HostName))
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
 				return
 			}
 			if len([]rune(req.ConnectPassword)) < authPasswordMin {
@@ -282,18 +314,14 @@ func runSetupWizard(configPath string) error {
 			}
 			saved.HostName = strings.TrimSpace(req.HostName)
 			if saved.HostName == "" {
-				saved.HostName, _ = os.Hostname()
+				saved.HostName = enrollment.HostName
 			}
+			saved.HostToken = enrollment.HostToken
+			saved.RoomID = enrollment.RoomID
 			saved.ConnectSalt = salt
 			saved.ConnectIterations = authIterations
 			saved.ConnectHash = pbkdf2.Key(
 				[]byte(req.ConnectPassword), salt, authIterations, authHashBytes, sha256.New)
-			encrypted, err := protectSecret(req.Password, runtimeDir)
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, "无法加密 C 登录凭据")
-				return
-			}
-			saved.EncryptedSignalPassword = encrypted
 		}
 		if err := saveConfig(configPath, saved); err != nil {
 			writeError(w, http.StatusInternalServerError, "无法保存配置文件")
@@ -393,11 +421,19 @@ func verifySignalPassword(signalURL, password string) error {
 	raw, _ := json.Marshal(map[string]string{"password": password})
 	response, err := client.Post(signalURL+"/api/login", "application/json", bytes.NewReader(raw))
 	if err != nil {
-		return err
+		return fmt.Errorf("无法连接 C（%s）：%w", signalURL, err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("login status %d", response.StatusCode)
+	switch response.StatusCode {
+	case http.StatusOK:
+		return nil
+	case http.StatusUnauthorized:
+		return errors.New("C 登录失败（401）：A 输入的访问密码与 C 当前密码不一致")
+	case http.StatusTooManyRequests:
+		return errors.New("C 登录失败（429）：密码错误次数过多，已暂时锁定，请等待约 30 秒或在 C 端重新配置")
+	case http.StatusNotFound:
+		return errors.New("C 登录失败（404）：该地址不是可用的 FileDrop 信令端，请检查端口是否为 7066")
+	default:
+		return fmt.Errorf("C 登录失败（HTTP %d），请检查 C 的运行日志", response.StatusCode)
 	}
-	return nil
 }
