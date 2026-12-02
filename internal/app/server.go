@@ -83,7 +83,7 @@ func NewServer(cfg Config) (*Server, error) {
 		uploads:   uploads,
 		fileIndex: index,
 	}
-	if cfg.Mode != "local" && !cfg.DisableAuthForTest {
+	if cfg.Mode == "signal" && !cfg.DisableAuthForTest {
 		app.auth, err = NewAuthManager(runtimeDir, cfg.AccessPassword)
 		if err != nil {
 			return nil, err

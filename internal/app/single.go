@@ -230,11 +230,6 @@ func runSetupWizard(configPath string) error {
 			writeError(w, http.StatusBadRequest, "配置内容格式不正确")
 			return
 		}
-		req.Password = strings.TrimSpace(req.Password)
-		if len([]rune(req.Password)) < authPasswordMin {
-			writeError(w, http.StatusBadRequest, "访问密码至少需要 8 位")
-			return
-		}
 		if req.Role != "host" && req.Role != "signal" {
 			writeError(w, http.StatusBadRequest, "请选择 A 主机或 C 信令端")
 			return
@@ -253,19 +248,26 @@ func runSetupWizard(configPath string) error {
 			writeError(w, http.StatusInternalServerError, "无法创建运行状态目录")
 			return
 		}
-		auth, err := NewAuthManager(runtimeDir, req.Password)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		if !auth.Authenticate(req.Password) {
-			authPath := filepath.Join(runtimeDir, ".auth.json")
-			writeJSON(w, http.StatusConflict, map[string]any{
-				"error":    "该保存目录已经设置过另一个密码。",
-				"code":     "auth_exists",
-				"authPath": authPath,
-			})
-			return
+		if req.Role == "signal" {
+			req.Password = strings.TrimSpace(req.Password)
+			if len([]rune(req.Password)) < authPasswordMin {
+				writeError(w, http.StatusBadRequest, "C 登录密码至少需要 8 位")
+				return
+			}
+			auth, err := NewAuthManager(runtimeDir, req.Password)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			if !auth.Authenticate(req.Password) {
+				authPath := filepath.Join(runtimeDir, ".auth.json")
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"error":    "C 运行目录已经设置过另一个密码。",
+					"code":     "auth_exists",
+					"authPath": authPath,
+				})
+				return
+			}
 		}
 
 		saved := savedConfig{Role: req.Role, Version: 1}

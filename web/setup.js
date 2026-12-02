@@ -9,6 +9,8 @@ const errorText = document.querySelector("#setup-error");
 const storageDir = document.querySelector("#storage-dir");
 const pickFolder = document.querySelector("#pick-folder");
 const resetAuth = document.querySelector("#reset-auth");
+const accessPasswordFields = document.querySelector("#access-password-fields");
+const accessPasswordConfirmFields = document.querySelector("#access-password-confirm-fields");
 const folderDialog = document.querySelector("#folder-dialog");
 const folderPath = document.querySelector("#folder-path");
 const folderList = document.querySelector("#folder-list");
@@ -26,6 +28,8 @@ function updateRole() {
   const isHost = selectedRole() === "host";
   hostFields.hidden = !isHost;
   signalFields.hidden = isHost;
+  accessPasswordFields.hidden = isHost;
+  accessPasswordConfirmFields.hidden = isHost;
   document.querySelector("#access-password-label").textContent = isHost ? "A 本地管理密码" : "C 登录密码";
 }
 
@@ -104,11 +108,11 @@ form.addEventListener("submit", async event => {
   const confirm = document.querySelector("#setup-confirm").value;
   const connectPassword = document.querySelector("#connect-password").value;
   const connectConfirm = document.querySelector("#connect-confirm").value;
-  if (password.length < 8) {
+  if (selectedRole() === "signal" && password.length < 8) {
     errorText.textContent = "访问密码至少需要 8 位";
     return;
   }
-  if (password !== confirm) {
+  if (selectedRole() === "signal" && password !== confirm) {
     errorText.textContent = "两次输入的密码不一致";
     return;
   }

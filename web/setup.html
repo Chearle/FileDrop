@@ -21,7 +21,7 @@
       </div>
       <div class="eyebrow"><span></span>FIRST RUN SETUP</div>
       <h1>首次配置</h1>
-      <p>A 使用 C 本机页面提供的一次性 Key 接入；C 登录密码和 A 本地管理密码互不相同。</p>
+      <p>A 使用 C 本机页面提供的一次性 Key 接入。A 本地无需管理密码，只保护真正需要远程访问的 C 登录。</p>
 
       <form id="setup-form">
         <fieldset class="role-grid">
@@ -68,12 +68,12 @@
           </label>
         </div>
 
-        <div class="setup-fields">
-          <label for="setup-password" id="access-password-label">A 本地管理密码</label>
+        <div class="setup-fields" id="access-password-fields" hidden>
+          <label for="setup-password" id="access-password-label">C 登录密码</label>
           <input id="setup-password" type="password" minlength="8" autocomplete="new-password">
-          <small>至少 8 位，只用于登录本机当前角色的管理页面。</small>
+          <small>至少 8 位，只用于 C 信令管理页面。</small>
         </div>
-        <div class="setup-fields">
+        <div class="setup-fields" id="access-password-confirm-fields" hidden>
           <label for="setup-confirm">再次输入密码</label>
           <input id="setup-confirm" type="password" minlength="8" autocomplete="new-password">
         </div>
@@ -82,7 +82,7 @@
         <button class="auth-reset" id="reset-auth" type="button" hidden>清除旧密码并重新设置</button>
         <p class="login-error" id="setup-error" role="alert"></p>
       </form>
-      <div class="login-note">C 的一次性 Key 使用后会刷新；A 随后保存独立设备 Token。</div>
+      <div class="login-note">A 管理页只监听 127.0.0.1，因此不需要本地登录密码。</div>
     </section>
   </main>
   <dialog class="folder-dialog" id="folder-dialog">
