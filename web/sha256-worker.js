@@ -1,5 +1,13 @@
 "use strict";
 
+let createWasmSHA256 = null;
+try {
+  importScripts("/vendor/hash-wasm-sha256.umd.min.js");
+  createWasmSHA256 = self.hashwasm?.createSHA256 || null;
+} catch {
+  // Fall back to the bundled incremental implementation.
+}
+
 const K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5,
   0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -148,19 +156,35 @@ self.onmessage = async (event) => {
     return;
   }
   try {
-    const { file, blockSize = 4 * 1024 * 1024 } = event.data;
-    const hasher = new IncrementalSHA256();
+    const { file, blockSize = 8 * 1024 * 1024 } = event.data;
+    let wasmHasher = null;
+    if (createWasmSHA256) {
+      try {
+        wasmHasher = await createWasmSHA256();
+      } catch {
+        wasmHasher = null;
+      }
+    }
+    const fallbackHasher = wasmHasher ? null : new IncrementalSHA256();
     let lastProgressAt = 0;
     for (let offset = 0; offset < file.size; offset += blockSize) {
       const end = Math.min(offset + blockSize, file.size);
       const block = new Uint8Array(await file.slice(offset, end).arrayBuffer());
-      hasher.update(block);
+      if (wasmHasher) {
+        wasmHasher.update(block);
+      } else {
+        fallbackHasher.update(block);
+      }
       if (end === file.size || end - lastProgressAt >= 64 * 1024 * 1024) {
         self.postMessage({ type: "progress", loaded: end, total: file.size });
         lastProgressAt = end;
       }
     }
-    self.postMessage({ type: "done", hash: hasher.hex() });
+    self.postMessage({
+      type: "done",
+      hash: wasmHasher ? wasmHasher.digest() : fallbackHasher.hex(),
+      engine: wasmHasher ? "wasm" : "js"
+    });
   } catch (error) {
     self.postMessage({ type: "error", message: error?.message || String(error) });
   }
