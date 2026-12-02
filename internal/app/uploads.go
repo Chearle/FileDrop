@@ -275,9 +275,6 @@ func (s *UploadSession) WriteChunk(index int, offset int64, data []byte) error {
 		if writeErr == nil && written != len(data) {
 			writeErr = io.ErrShortWrite
 		}
-		if writeErr == nil {
-			writeErr = file.Sync()
-		}
 		closeErr := file.Close()
 		if writeErr != nil {
 			return writeErr
@@ -300,10 +297,6 @@ func (s *UploadSession) WriteChunk(index int, offset int64, data []byte) error {
 		s.received[index] = true
 		s.receivedNum++
 		s.manifest.UpdatedAt = time.Now().UTC()
-		if err := s.saveManifest(); err != nil {
-			s.mu.Unlock()
-			return err
-		}
 	}
 	s.mu.Unlock()
 	return nil
@@ -325,7 +318,7 @@ func (s *UploadSession) persistChunkBit(index int) error {
 	if _, err := file.WriteAt(value[:], position); err != nil {
 		return err
 	}
-	return file.Sync()
+	return nil
 }
 
 func (s *UploadSession) Status() uploadStatus {
@@ -393,6 +386,9 @@ func (s *UploadStore) Finalize(session *UploadSession, index *FileIndex) (*final
 	}()
 
 	dataPath := filepath.Join(s.uploadDir, manifest.ID+".part")
+	if err := syncFileData(dataPath); err != nil {
+		return nil, err
+	}
 	actualHash, err := hashFile(dataPath)
 	if err != nil {
 		return nil, err
@@ -442,6 +438,18 @@ func (s *UploadStore) Finalize(session *UploadSession, index *FileIndex) (*final
 	}
 	s.removeSession(session)
 	return &finalizedUpload{File: item}, nil
+}
+
+func syncFileData(path string) error {
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		file.Close()
+		return err
+	}
+	return file.Close()
 }
 
 func (s *UploadSession) resetChunks() error {

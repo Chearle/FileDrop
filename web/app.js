@@ -4,7 +4,7 @@ const state = {
   info: {
     chunkSize: 8 * 1024 * 1024,
     maxUpload: 1024 ** 4,
-    maxParallel: 4
+    maxParallel: 6
   },
   tasks: [],
   activeTasks: 0,

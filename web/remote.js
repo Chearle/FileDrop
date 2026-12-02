@@ -13,7 +13,7 @@ class CancelledUploadError extends Error {
 }
 
 const state = {
-  info: { maxUpload: 1024 ** 4, maxParallel: 4 },
+  info: { maxUpload: 1024 ** 4, maxParallel: 6 },
   room: new URLSearchParams(location.search).get("room") || "",
   pc: null,
   control: null,
@@ -744,7 +744,9 @@ async function transferFile(task) {
   task.transferStartedAt = performance.now();
   task.progress = upload.size ? task.received / upload.size * 100 : 100;
   task.samples = [{ time: performance.now(), bytes: task.received }];
-  task.message = upload.resumed ? `从 ${formatBytes(task.received)} 处续传` : "4 路并发直传";
+  task.message = upload.resumed
+    ? `从 ${formatBytes(task.received)} 处续传`
+    : `${state.info.maxParallel} 路并发直传`;
   task.nodes.size.textContent = `${formatBytes(task.received)} / ${formatBytes(upload.size)}`;
   renderTask(task);
 
@@ -764,7 +766,7 @@ async function transferFile(task) {
       task.progress = Math.min(99.5, task.received / upload.size * 100);
       addSpeed(task);
       task.nodes.size.textContent = `${formatBytes(task.received)} / ${formatBytes(upload.size)}`;
-      task.message = `4 路并发 · 通道 ${laneIndex + 1}`;
+      task.message = `${state.info.maxParallel} 路并发 · 通道 ${laneIndex + 1}`;
       renderTask(task);
     }
   });

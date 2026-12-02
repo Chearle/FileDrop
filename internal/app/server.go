@@ -190,7 +190,7 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 		"mode":          s.cfg.Mode,
 		"chunkSize":     s.cfg.ChunkSize,
 		"maxUpload":     s.cfg.MaxUpload,
-		"maxParallel":   4,
+		"maxParallel":   6,
 		"instantUpload": true,
 		"tls":           s.cfg.TLSCert != "",
 		"authEnabled":   s.auth != nil,

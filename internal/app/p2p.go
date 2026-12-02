@@ -28,7 +28,7 @@ import (
 
 const (
 	p2pChunkSize    = int64(1 << 20)
-	p2pWirePartSize = 64 << 10
+	p2pWirePartSize = 128 << 10
 )
 
 type PeerStatus struct {
