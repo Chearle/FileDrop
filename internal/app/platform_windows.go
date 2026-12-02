@@ -10,7 +10,6 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/sqweek/dialog"
 	"golang.org/x/sys/windows"
 )
 
@@ -53,20 +52,6 @@ func showErrorDialog(message string) {
 
 func openBrowser(target string) {
 	_ = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", target).Start()
-}
-
-func pickFolder(startDir string) (string, error) {
-	path, err := dialog.Directory().
-		Title("选择 A 主机文件保存文件夹").
-		SetStartDir(startDir).
-		Browse()
-	if err != nil {
-		if err == dialog.Cancelled {
-			return "", errFolderPickerCancelled
-		}
-		return "", err
-	}
-	return path, nil
 }
 
 func launchService(configPath string) error {

@@ -25,6 +25,7 @@ import (
 type Server struct {
 	cfg       Config
 	storage   string
+	runtime   string
 	uploads   *UploadStore
 	fileIndex *FileIndex
 	signaling *SignalingServer
@@ -51,11 +52,23 @@ func NewServer(cfg Config) (*Server, error) {
 	if err := os.MkdirAll(storage, 0o750); err != nil {
 		return nil, fmt.Errorf("create storage directory: %w", err)
 	}
-	index, err := OpenFileIndex(filepath.Join(storage, ".file-index.json"), storage)
+	runtimeDir := cfg.RuntimeDir
+	if runtimeDir == "" {
+		runtimeDir = storage
+	}
+	runtimeDir, err = filepath.Abs(runtimeDir)
+	if err != nil {
+		return nil, fmt.Errorf("解析运行状态目录失败：%w", err)
+	}
+	if err := os.MkdirAll(runtimeDir, 0o750); err != nil {
+		return nil, fmt.Errorf("创建运行状态目录失败：%w", err)
+	}
+	migrateLegacyState(storage, runtimeDir)
+	index, err := OpenFileIndex(filepath.Join(runtimeDir, ".file-index.json"), storage)
 	if err != nil {
 		return nil, err
 	}
-	uploads, err := OpenUploadStore(filepath.Join(storage, ".uploads"), storage, cfg.MaxUpload)
+	uploads, err := OpenUploadStore(filepath.Join(runtimeDir, ".uploads"), storage, cfg.MaxUpload)
 	if err != nil {
 		return nil, err
 	}
@@ -63,11 +76,12 @@ func NewServer(cfg Config) (*Server, error) {
 	app := &Server{
 		cfg:       cfg,
 		storage:   storage,
+		runtime:   runtimeDir,
 		uploads:   uploads,
 		fileIndex: index,
 	}
 	if cfg.Mode != "local" && !cfg.DisableAuthForTest {
-		app.auth, err = NewAuthManager(storage, cfg.AccessPassword)
+		app.auth, err = NewAuthManager(runtimeDir, cfg.AccessPassword)
 		if err != nil {
 			return nil, err
 		}

@@ -91,7 +91,7 @@ func (a *PeerAgent) Start() error {
 		return errors.New(status.Error)
 	}
 	if a.roomID == "" {
-		a.roomID, err = loadOrCreateRoom(a.app.storage)
+		a.roomID, err = loadOrCreateRoom(a.app.runtime)
 		if err != nil {
 			status.Error = "无法创建房间号"
 			a.setStatus(status)

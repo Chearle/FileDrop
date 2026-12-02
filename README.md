@@ -200,22 +200,26 @@ C 能够看到在线主机名称、连接元数据和 WebRTC 信令，但不会�
 
 ## 数据与配置
 
-A 的默认目录结构：
+FileDrop 将**接收文件**和**内部运行状态**分开保存：
 
 ```text
-FileDrop.exe
-filedrop-config.json
-data/
-├─ 已完成的文件
-├─ .uploads/
-├─ .file-index.json
-├─ .auth.json
-└─ .room-id
+运行目录/
+├─ FileDrop.exe
+├─ filedrop-config.json
+└─ filedrop-data/           # 运行状态，不放在文件保存目录
+   ├─ .uploads/
+   ├─ .logs/
+   ├─ .file-index.json
+   ├─ .auth.json
+   └─ .room-id
+
+用户选择的文件保存目录/
+└─ 已完成的接收文件        # 只存放最终文件
 ```
 
-如果 A 在配置向导中选择了其他文件夹，`.uploads`、`.file-index.json` 和 `.auth.json` 会保存在所选目录。
+旧版本遗留在文件目录中的 FileDrop 内部状态会在启动时自动迁移到 `filedrop-data`。云同步目录中的 `.stfolder` 等第三方文件不会被处理。
 
-Linux 的本地凭据密钥保存在可执行文件同目录的 `.filedrop-secret.key`。
+Linux 的本地凭据密钥保存在运行状态目录的 `.filedrop-secret.key`。
 
 ### 重新配置
 

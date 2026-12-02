@@ -10,6 +10,14 @@ const errorText = document.querySelector("#setup-error");
 const storageDir = document.querySelector("#storage-dir");
 const pickFolder = document.querySelector("#pick-folder");
 const resetAuth = document.querySelector("#reset-auth");
+const folderDialog = document.querySelector("#folder-dialog");
+const folderPath = document.querySelector("#folder-path");
+const folderList = document.querySelector("#folder-list");
+const folderUp = document.querySelector("#folder-up");
+const folderNew = document.querySelector("#folder-new");
+const folderSelect = document.querySelector("#folder-select");
+const folderError = document.querySelector("#folder-error");
+let currentFolder = "";
 
 function selectedRole() {
   return form.querySelector('input[name="role"]:checked').value;
@@ -28,19 +36,69 @@ function updateTurn() {
 form.querySelectorAll('input[name="role"]').forEach(input => input.addEventListener("change", updateRole));
 enableTurn.addEventListener("change", updateTurn);
 
-pickFolder.addEventListener("click", async () => {
-  pickFolder.disabled = true;
-  pickFolder.textContent = "请选择…";
+async function browseFolders(path) {
+  folderError.textContent = "";
   try {
-    const response = await fetch("/api/setup/pick-folder", { method: "POST" });
+    const response = await fetch(`/api/setup/browse?path=${encodeURIComponent(path)}`);
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "无法选择文件夹");
-    if (payload.path) storageDir.value = payload.path;
+    if (!response.ok) throw new Error(payload.error || "无法读取文件夹");
+    currentFolder = payload.path || "";
+    folderPath.textContent = currentFolder || "此电脑";
+    folderUp.disabled = !currentFolder && !payload.parent;
+    folderSelect.disabled = !currentFolder;
+    folderList.replaceChildren();
+    if (!payload.entries.length) {
+      folderList.innerHTML = '<div class="folder-empty">此文件夹中没有子文件夹</div>';
+      return;
+    }
+    for (const entry of payload.entries) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "folder-entry";
+      const icon = document.createElement("span");
+      icon.textContent = "◆";
+      const name = document.createElement("span");
+      name.textContent = entry.name;
+      button.append(icon, name);
+      button.addEventListener("click", () => browseFolders(entry.path));
+      folderList.append(button);
+    }
+    folderList.dataset.parent = payload.parent || "";
   } catch (error) {
-    errorText.textContent = error.message;
-  } finally {
-    pickFolder.disabled = false;
-    pickFolder.textContent = "选择文件夹";
+    folderError.textContent = error.message;
+  }
+}
+
+pickFolder.addEventListener("click", () => {
+  folderDialog.showModal();
+  browseFolders(storageDir.value.trim());
+});
+folderUp.addEventListener("click", () => browseFolders(folderList.dataset.parent || ""));
+document.querySelector("#folder-close").addEventListener("click", () => folderDialog.close());
+document.querySelector("#folder-cancel").addEventListener("click", () => folderDialog.close());
+folderSelect.addEventListener("click", () => {
+  if (!currentFolder) return;
+  storageDir.value = currentFolder;
+  folderDialog.close();
+});
+folderNew.addEventListener("click", async () => {
+  if (!currentFolder) {
+    folderError.textContent = "请先进入要创建子文件夹的目录";
+    return;
+  }
+  const name = window.prompt("请输入新文件夹名称");
+  if (!name) return;
+  try {
+    const response = await fetch("/api/setup/mkdir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: currentFolder, name })
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "创建失败");
+    await browseFolders(payload.path);
+  } catch (error) {
+    folderError.textContent = error.message;
   }
 });
 

@@ -20,6 +20,7 @@ import (
 type Config struct {
 	ListenAddr         string
 	StorageDir         string
+	RuntimeDir         string
 	ChunkSize          int64
 	MaxUpload          int64
 	Mode               string
@@ -145,6 +146,7 @@ func runService(cfg Config) error {
 		} else if !filepath.IsAbs(cfg.StorageDir) {
 			cfg.StorageDir = filepath.Join(filepath.Dir(executable), cfg.StorageDir)
 		}
+		cfg.RuntimeDir = runtimeDirForMode(filepath.Dir(executable), cfg.Mode)
 	}
 	app, err := NewServer(cfg)
 	if err != nil {

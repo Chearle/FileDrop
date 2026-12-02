@@ -84,6 +84,28 @@
       <div class="login-note">配置保存在 EXE 同目录；A 的 C 密码使用 Windows DPAPI 加密。</div>
     </section>
   </main>
+  <dialog class="folder-dialog" id="folder-dialog">
+    <div class="folder-browser">
+      <div class="folder-heading">
+        <div>
+          <span class="section-kicker">CHOOSE FOLDER</span>
+          <h2>选择文件保存位置</h2>
+        </div>
+        <button class="folder-close" id="folder-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="folder-path"><code id="folder-path">此电脑</code></div>
+      <div class="folder-toolbar">
+        <button id="folder-up" type="button">上一级</button>
+        <button id="folder-new" type="button">新建文件夹</button>
+      </div>
+      <div class="folder-list" id="folder-list"></div>
+      <p class="login-error" id="folder-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button class="secondary-button" id="folder-cancel" type="button">取消</button>
+        <button class="primary-button" id="folder-select" type="button" disabled>选择当前文件夹</button>
+      </div>
+    </div>
+  </dialog>
   <script src="/setup.js" defer></script>
 </body>
 </html>

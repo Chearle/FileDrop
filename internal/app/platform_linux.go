@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"syscall"
 )
 
@@ -96,25 +95,6 @@ func openBrowser(target string) {
 	if err := exec.Command("xdg-open", target).Start(); err != nil {
 		log.Printf("请在浏览器打开：%s", target)
 	}
-}
-
-func pickFolder(startDir string) (string, error) {
-	command := exec.Command(
-		"zenity",
-		"--file-selection",
-		"--directory",
-		"--title=选择 A 主机文件保存文件夹",
-		"--filename="+strings.TrimRight(startDir, "/")+"/",
-	)
-	output, err := command.Output()
-	if err != nil {
-		var exitError *exec.ExitError
-		if errors.As(err, &exitError) {
-			return "", errFolderPickerCancelled
-		}
-		return "", errors.New("当前 Linux 环境没有 zenity，请在输入框中直接填写保存路径")
-	}
-	return strings.TrimSpace(string(output)), nil
 }
 
 func launchService(configPath string) error {

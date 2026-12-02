@@ -23,8 +23,6 @@ import (
 
 const configFileName = "filedrop-config.json"
 
-var errFolderPickerCancelled = errors.New("folder picker cancelled")
-
 type savedConfig struct {
 	Version                 int    `json:"version"`
 	Role                    string `json:"role"`
@@ -55,6 +53,13 @@ func storageDirForMode(base, mode string) string {
 		return filepath.Join(base, "data-signal")
 	}
 	return filepath.Join(base, "data")
+}
+
+func runtimeDirForMode(base, mode string) string {
+	if mode == "signal" {
+		return filepath.Join(base, "filedrop-signal-data")
+	}
+	return filepath.Join(base, "filedrop-data")
 }
 
 func configPathForExecutable() (string, error) {
@@ -121,13 +126,14 @@ func configFromSaved(path string) (Config, error) {
 	}
 	cfg.Tray = true
 	cfg.ConfigFile = path
-	cfg.LogFile = filepath.Join(cfg.StorageDir, ".logs", "filedrop.log")
+	cfg.RuntimeDir = runtimeDirForMode(base, saved.Role)
+	cfg.LogFile = filepath.Join(cfg.RuntimeDir, ".logs", "filedrop.log")
 	cfg.HostName = saved.HostName
 	cfg.ConnectSalt = saved.ConnectSalt
 	cfg.ConnectHash = saved.ConnectHash
 	cfg.ConnectIterations = saved.ConnectIterations
 	if saved.Role == "host" && saved.EncryptedSignalPassword != "" {
-		cfg.SignalPassword, err = unprotectSecret(saved.EncryptedSignalPassword, filepath.Dir(path))
+		cfg.SignalPassword, err = unprotectSecret(saved.EncryptedSignalPassword, cfg.RuntimeDir)
 		if err != nil {
 			return cfg, fmt.Errorf("无法解密 C 登录凭据：%w", err)
 		}
@@ -224,13 +230,18 @@ func runSetupWizard(configPath string) error {
 			writeError(w, http.StatusInternalServerError, "无法创建数据目录")
 			return
 		}
-		auth, err := NewAuthManager(storage, req.Password)
+		runtimeDir := runtimeDirForMode(base, req.Role)
+		if err := os.MkdirAll(runtimeDir, 0o750); err != nil {
+			writeError(w, http.StatusInternalServerError, "无法创建运行状态目录")
+			return
+		}
+		auth, err := NewAuthManager(runtimeDir, req.Password)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		if !auth.Authenticate(req.Password) {
-			authPath := filepath.Join(storage, ".auth.json")
+			authPath := filepath.Join(runtimeDir, ".auth.json")
 			writeJSON(w, http.StatusConflict, map[string]any{
 				"error":    "该保存目录已经设置过另一个密码。",
 				"code":     "auth_exists",
@@ -277,7 +288,7 @@ func runSetupWizard(configPath string) error {
 			saved.ConnectIterations = authIterations
 			saved.ConnectHash = pbkdf2.Key(
 				[]byte(req.ConnectPassword), salt, authIterations, authHashBytes, sha256.New)
-			encrypted, err := protectSecret(req.Password, base)
+			encrypted, err := protectSecret(req.Password, runtimeDir)
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, "无法加密 C 登录凭据")
 				return
@@ -305,18 +316,8 @@ func runSetupWizard(configPath string) error {
 			}()
 		})
 	})
-	mux.HandleFunc("POST /api/setup/pick-folder", func(w http.ResponseWriter, r *http.Request) {
-		path, err := pickFolder(base)
-		if err != nil {
-			if errors.Is(err, errFolderPickerCancelled) {
-				writeJSON(w, http.StatusOK, map[string]string{"path": ""})
-				return
-			}
-			writeError(w, http.StatusInternalServerError, "无法打开文件夹选择窗口")
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]string{"path": path})
-	})
+	mux.HandleFunc("GET /api/setup/browse", handleSetupBrowse)
+	mux.HandleFunc("POST /api/setup/mkdir", handleSetupMkdir)
 	mux.HandleFunc("POST /api/setup/reset-auth", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Role       string `json:"role"`
@@ -327,12 +328,12 @@ func runSetupWizard(configPath string) error {
 			writeError(w, http.StatusBadRequest, "重置请求格式不正确")
 			return
 		}
-		storage, err := resolvedSetupStorage(base, req.Role, req.StorageDir)
-		if err != nil {
+		if _, err := resolvedSetupStorage(base, req.Role, req.StorageDir); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		authPath := filepath.Join(storage, ".auth.json")
+		runtimeDir := runtimeDirForMode(base, req.Role)
+		authPath := filepath.Join(runtimeDir, ".auth.json")
 		if err := os.Remove(authPath); err != nil && !os.IsNotExist(err) {
 			writeError(w, http.StatusInternalServerError, "无法清除旧密码文件")
 			return
