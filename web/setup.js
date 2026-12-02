@@ -20,6 +20,20 @@ const folderSelect = document.querySelector("#folder-select");
 const folderError = document.querySelector("#folder-error");
 let currentFolder = "";
 
+async function keepSetupAlive() {
+  try {
+    await fetch("/api/setup/heartbeat", { method: "POST", cache: "no-store" });
+  } catch {
+    // The setup process may already have exited.
+  }
+}
+
+keepSetupAlive();
+setInterval(keepSetupAlive, 5000);
+window.addEventListener("pagehide", () => {
+  navigator.sendBeacon("/api/setup/abandon");
+});
+
 function selectedRole() {
   return form.querySelector('input[name="role"]:checked').value;
 }

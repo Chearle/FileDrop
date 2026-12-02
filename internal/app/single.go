@@ -192,6 +192,12 @@ func runSetupWizard(configPath string) error {
 	var once sync.Once
 	launchDone := make(chan error, 1)
 	var setupServer *http.Server
+	var heartbeatMu sync.Mutex
+	var lastHeartbeat time.Time
+	var abandonedAt time.Time
+	startedAt := time.Now()
+	setupFinished := make(chan struct{})
+	var finishOnce sync.Once
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
@@ -222,6 +228,19 @@ func runSetupWizard(configPath string) error {
 		data, _ := webui.Files.ReadFile("favicon.ico")
 		w.Header().Set("Content-Type", "image/x-icon")
 		_, _ = w.Write(data)
+	})
+	mux.HandleFunc("POST /api/setup/heartbeat", func(w http.ResponseWriter, r *http.Request) {
+		heartbeatMu.Lock()
+		lastHeartbeat = time.Now()
+		abandonedAt = time.Time{}
+		heartbeatMu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /api/setup/abandon", func(w http.ResponseWriter, r *http.Request) {
+		heartbeatMu.Lock()
+		abandonedAt = time.Now()
+		heartbeatMu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /api/setup", func(w http.ResponseWriter, r *http.Request) {
 		var req setupRequest
@@ -333,6 +352,7 @@ func runSetupWizard(configPath string) error {
 			"ok":      true,
 			"message": "配置完成，FileDrop 将进入后台运行。",
 		})
+		finishOnce.Do(func() { close(setupFinished) })
 		once.Do(func() {
 			go func() {
 				time.Sleep(400 * time.Millisecond)
@@ -374,6 +394,29 @@ func runSetupWizard(configPath string) error {
 	})
 
 	setupServer = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-setupFinished:
+				return
+			case <-ticker.C:
+				heartbeatMu.Lock()
+				last := lastHeartbeat
+				abandoned := abandonedAt
+				heartbeatMu.Unlock()
+				now := time.Now()
+				if (last.IsZero() && now.Sub(startedAt) > 2*time.Minute) ||
+					(!abandoned.IsZero() && now.Sub(abandoned) > 5*time.Second &&
+						(last.IsZero() || !last.After(abandoned))) ||
+					(!last.IsZero() && now.Sub(last) > 90*time.Second) {
+					_ = setupServer.Close()
+					return
+				}
+			}
+		}
+	}()
 	log.Printf("首次配置地址：http://127.0.0.1:7066/")
 	openBrowser("http://127.0.0.1:7066/")
 	err = setupServer.Serve(listener)
