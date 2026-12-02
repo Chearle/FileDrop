@@ -36,7 +36,8 @@ const elements = {
   sharePanel: document.querySelector("#share-panel"),
   joinURL: document.querySelector("#join-url"),
   copyJoinURL: document.querySelector("#copy-join-url"),
-  shareStatus: document.querySelector("#share-status")
+  shareStatus: document.querySelector("#share-status"),
+  logout: document.querySelector("#logout-button")
 };
 
 function formatBytes(value) {
@@ -527,6 +528,7 @@ async function initialize() {
         ? "信令已连接 · A 主机在线"
         : state.info.peer.error || "正在连接信令服务器";
     }
+    elements.logout.hidden = !state.info.authEnabled;
     setConnection("online", "服务端在线");
   } catch (error) {
     setConnection("offline", "无法连接");
@@ -605,6 +607,15 @@ elements.copyJoinURL.addEventListener("click", async () => {
   } catch {
     elements.joinURL.select();
     document.execCommand("copy");
+  }
+});
+elements.logout.addEventListener("click", async () => {
+  sessionStorage.removeItem("filedrop.hostSession");
+  sessionStorage.removeItem("filedrop.uploadTasks");
+  try {
+    await fetch("/api/logout", { method: "POST" });
+  } finally {
+    location.replace("/login");
   }
 });
 window.addEventListener("online", () => loadFiles(false));

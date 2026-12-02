@@ -5,6 +5,13 @@ const FALLBACK_ICE_SERVERS = [
   { urls: "stun:stun.l.google.com:19302" }
 ];
 
+class CancelledUploadError extends Error {
+  constructor() {
+    super("上传已取消");
+    this.name = "CancelledUploadError";
+  }
+}
+
 const state = {
   info: { maxUpload: 1024 ** 4, maxParallel: 4 },
   room: new URLSearchParams(location.search).get("room") || "",
@@ -26,7 +33,8 @@ const state = {
   ackWaiters: new Map(),
   clientId: "",
   download: null,
-  redirecting: false
+  redirecting: false,
+  restoreAttempted: false
 };
 
 function newID() {
@@ -70,7 +78,8 @@ const el = {
   hostLinkRow: document.querySelector("#host-link-row"),
   copyHostKey: document.querySelector("#copy-host-key"),
   copyHostLink: document.querySelector("#copy-host-link"),
-  refreshHostKey: document.querySelector("#refresh-host-key")
+  refreshHostKey: document.querySelector("#refresh-host-key"),
+  logout: document.querySelector("#logout-button")
 };
 
 function formatBytes(value) {
@@ -83,6 +92,16 @@ function formatBytes(value) {
 
 function formatRate(value) {
   return `${formatBytes(value)}/s`;
+}
+
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "计算中";
+  if (seconds < 60) return `${Math.ceil(seconds)} 秒`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.ceil(seconds % 60);
+  if (minutes < 60) return `${minutes} 分 ${rest} 秒`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} 小时 ${minutes % 60} 分`;
 }
 
 function fileExtension(name) {
@@ -152,6 +171,20 @@ async function loadHosts(openRequestedRoom = false) {
     state.hosts = payload.hosts || [];
     renderHosts();
     setConnection("online", "C 已登录", "请选择要连接的 A 主机", "登录 C 后仍需输入 A 主机的独立连接密码。");
+    if (!state.restoreAttempted) {
+      state.restoreAttempted = true;
+      const saved = loadSavedSession();
+      const host = saved && state.hosts.find(item => item.roomId === saved.roomId);
+      if (host && saved.connectPassword) {
+        state.selectedHost = host;
+        state.room = host.roomId;
+        state.connectPassword = saved.connectPassword;
+        el.roomCode.textContent = `${host.roomId.slice(0, 8)}…`;
+        setConnection("", "恢复上次连接", "正在重新连接 A 主机", `正在恢复：${host.name || "A 主机"}`);
+        connect();
+        return;
+      }
+    }
     if (openRequestedRoom && state.room) {
       const requested = state.hosts.find(host => host.roomId === state.room);
       if (requested) openConnectDialog(requested);
@@ -314,6 +347,7 @@ async function connect() {
     await requestControl({ type: "auth", password: state.connectPassword });
     state.authenticated = true;
     state.connected = true;
+    saveSession(state.selectedHost, state.connectPassword);
     state.connectPassword = "";
     setConnection("online", "P2P 已连接", "P2P 直连已建立", "连接密码验证通过，文件正文直接进入 A 主机。");
     el.dropzone.disabled = false;
@@ -399,27 +433,34 @@ async function requestFiles() {
   }
 }
 
-function hashFile(file, onProgress) {
+function hashFile(file, onProgress, signal) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new CancelledUploadError());
+      return;
+    }
     const worker = new Worker("/sha256-worker.js");
     let settled = false;
     const finish = callback => value => {
       if (settled) return;
       settled = true;
+      signal?.removeEventListener("abort", abort);
       worker.terminate();
       callback(value);
     };
+    const abort = () => finish(reject)(new CancelledUploadError());
     worker.onmessage = event => {
       if (event.data.type === "progress") onProgress(event.data.loaded, event.data.total);
       if (event.data.type === "done") finish(resolve)(event.data.hash);
       if (event.data.type === "error") finish(reject)(new Error(event.data.message));
     };
     worker.onerror = event => finish(reject)(new Error(event.message || "哈希计算失败"));
+    signal?.addEventListener("abort", abort, { once: true });
     worker.postMessage({ type: "hash", file });
   });
 }
 
-function createTask(file) {
+function createTask(file, options = {}) {
   const root = document.createElement("div");
   root.className = "task";
   root.innerHTML = `
@@ -432,26 +473,78 @@ function createTask(file) {
       <div class="progress-track"><div class="progress-bar"></div></div>
       <div class="task-meta"><span class="task-size"></span><span class="task-speed"></span></div>
     </div>
-    <span class="task-state">等待中</span>
+    <div class="task-side">
+      <span class="task-state">等待中</span>
+      <div class="task-actions">
+        <button class="task-action reselect-task" type="button" hidden>重新选择</button>
+        <button class="task-action pause-task" type="button" hidden>暂停</button>
+        <button class="task-action cancel-task" type="button">取消</button>
+      </div>
+    </div>
   `;
   const task = {
-    file, status: "queued", progress: 0, received: 0, speed: 0,
+    file,
+    name: options.name || file.name,
+    size: options.size ?? file.size,
+    status: options.status || "queued",
+    progress: options.progress || 0,
+    received: options.received || 0,
+    totalBytes: options.totalBytes || options.size || file.size,
+    speed: 0,
     samples: [], message: "等待 P2P 通道",
+    paused: false, cancelled: false, controller: new AbortController(),
     nodes: {
       root, badge: root.querySelector(".file-badge"), name: root.querySelector(".task-name"),
       percent: root.querySelector(".task-percent"), bar: root.querySelector(".progress-bar"),
       size: root.querySelector(".task-size"), speed: root.querySelector(".task-speed"),
-      state: root.querySelector(".task-state")
+      state: root.querySelector(".task-state"), pause: root.querySelector(".pause-task"),
+      cancel: root.querySelector(".cancel-task"), reselect: root.querySelector(".reselect-task")
     }
   };
-  task.nodes.badge.textContent = fileExtension(file.name);
-  task.nodes.name.textContent = file.name;
-  task.nodes.size.textContent = formatBytes(file.size);
+  task.nodes.badge.textContent = fileExtension(task.name);
+  task.nodes.name.textContent = task.name;
+  task.nodes.size.textContent = formatBytes(task.size);
+  task.nodes.reselect.addEventListener("click", () => {
+    state.reselectTask = task;
+    el.fileInput.click();
+  });
+  task.nodes.pause.addEventListener("click", () => toggleTaskPause(task));
+  task.nodes.cancel.addEventListener("click", () => cancelTask(task));
   el.queue.append(root);
   state.tasks.push(task);
   renderTask(task);
-  processQueue();
+  if (!options.restore) processQueue();
   return task;
+}
+
+function addFiles(fileList) {
+  for (const file of fileList) {
+    if (file.size > state.info.maxUpload) {
+      toast(`${file.name} 超出单文件上限`, "error");
+      continue;
+    }
+    let task = state.reselectTask;
+    state.reselectTask = null;
+    if (!task || task.name !== file.name || task.size !== file.size) {
+      task = state.tasks.find(item =>
+        item.status === "needs-file" && item.name === file.name && item.size === file.size);
+    }
+    if (task) {
+      task.file = file;
+      task.status = "queued";
+      task.cancelled = false;
+      task.paused = false;
+      task.controller = new AbortController();
+      task.message = "正在恢复上传";
+      task.nodes.badge.textContent = fileExtension(file.name);
+      task.nodes.name.textContent = file.name;
+      task.nodes.size.textContent = `${formatBytes(task.received)} / ${formatBytes(task.size)}`;
+      renderTask(task);
+    } else {
+      createTask(file);
+    }
+  }
+  processQueue();
 }
 
 function renderTask(task) {
@@ -463,13 +556,121 @@ function renderTask(task) {
   n.bar.style.width = `${Math.max(0, Math.min(100, task.progress))}%`;
   n.state.textContent = {
     queued: "等待中", hashing: "计算哈希", uploading: "P2P 传输",
-    verifying: "校验中", instant: "已秒传", done: "已完成", error: "失败"
+    verifying: "校验中", instant: "已秒传", done: "已完成", error: "失败",
+    cancelled: "已取消", "needs-file": "需要文件"
   }[task.status] || task.status;
+  n.reselect.hidden = task.status !== "needs-file";
+  n.pause.hidden = task.status !== "uploading" || task.cancelled;
+  n.pause.textContent = task.paused ? "继续" : "暂停";
+  n.cancel.hidden = !["queued", "hashing", "uploading", "needs-file"].includes(task.status);
+  n.cancel.disabled = task.cancelled;
+  n.cancel.textContent = task.cancelled ? "停止中…" : "取消";
+  n.root.classList.toggle("cancelled", task.status === "cancelled");
   if (task.status === "uploading" && task.speed > 0) {
-    n.speed.textContent = `${formatRate(task.speed)} · ${task.message}`;
+    const remaining = Math.max(0, task.totalBytes - task.received) / task.speed;
+    n.speed.textContent = `↑ ${formatRate(task.speed)} · 剩余 ${formatDuration(remaining)}`;
+    n.speed.classList.add("live");
+  } else if (task.status === "done" && task.averageSpeed > 0) {
+    n.speed.textContent = `平均 ↑ ${formatRate(task.averageSpeed)}`;
+    n.speed.classList.remove("live");
   } else {
     n.speed.textContent = task.message;
+    n.speed.classList.remove("live");
   }
+  scheduleTaskPersistence();
+}
+
+let taskPersistenceTimer = 0;
+
+function scheduleTaskPersistence() {
+  clearTimeout(taskPersistenceTimer);
+  taskPersistenceTimer = setTimeout(persistTasks, 250);
+}
+
+function persistTasks() {
+  const snapshots = state.tasks.slice(-12).map(task => ({
+    name: task.name,
+    size: task.size,
+    progress: task.progress,
+    received: task.received,
+    totalBytes: task.totalBytes,
+    status: ["queued", "hashing", "uploading", "verifying"].includes(task.status)
+      ? "needs-file"
+      : task.status,
+    message: task.message
+  }));
+  if (snapshots.length) {
+    sessionStorage.setItem("filedrop.uploadTasks", JSON.stringify(snapshots));
+  } else {
+    sessionStorage.removeItem("filedrop.uploadTasks");
+  }
+}
+
+function restoreTasks() {
+  let snapshots = [];
+  try {
+    snapshots = JSON.parse(sessionStorage.getItem("filedrop.uploadTasks") || "[]");
+  } catch {
+    return;
+  }
+  for (const snapshot of snapshots) {
+    if (!snapshot?.name || !snapshot?.size) continue;
+    const placeholder = new File([], snapshot.name);
+    const task = createTask(placeholder, {
+      name: snapshot.name,
+      size: snapshot.size,
+      progress: snapshot.progress,
+      received: snapshot.received,
+      totalBytes: snapshot.totalBytes || snapshot.size,
+      status: snapshot.status === "needs-file" ? "needs-file" : snapshot.status,
+      restore: true
+    });
+    task.file = null;
+    task.message = snapshot.status === "needs-file"
+      ? "刷新前任务已暂停，请重新选择同一文件继续"
+      : snapshot.message || "任务已恢复";
+    task.nodes.size.textContent = `${formatBytes(task.received)} / ${formatBytes(task.totalBytes)}`;
+    renderTask(task);
+  }
+}
+
+function toggleTaskPause(task) {
+  if (task.status !== "uploading" || task.cancelled) return;
+  task.paused = !task.paused;
+  task.speed = 0;
+  if (!task.paused) {
+    task.samples = [{ time: performance.now(), bytes: task.received }];
+    task.message = "继续传输";
+  } else {
+    task.message = "已暂停，已传分片会保留";
+  }
+  renderTask(task);
+}
+
+function cancelTask(task) {
+  if (!["queued", "hashing", "uploading"].includes(task.status) || task.cancelled) return;
+  task.cancelled = true;
+  task.paused = false;
+  task.controller.abort();
+  if (task.status === "queued") {
+    task.status = "cancelled";
+    task.message = "已取消，可稍后重新选择文件续传";
+  } else {
+    task.message = task.status === "uploading" ? "正在安全停止当前分片…" : "正在取消…";
+  }
+  renderTask(task);
+  if (task.status === "cancelled") processQueue();
+}
+
+async function waitWhilePaused(task) {
+  while (task.paused && !task.cancelled) {
+    await new Promise(resolve => setTimeout(resolve, 180));
+  }
+  if (task.cancelled) throw new CancelledUploadError();
+}
+
+function ensureTaskActive(task) {
+  if (task.cancelled) throw new CancelledUploadError();
 }
 
 async function processQueue() {
@@ -480,6 +681,13 @@ async function processQueue() {
   try {
     await transferFile(task);
   } catch (error) {
+    if (error instanceof CancelledUploadError || task.cancelled) {
+      task.status = "cancelled";
+      task.speed = 0;
+      task.message = "已取消，重新选择同一文件可继续续传";
+      renderTask(task);
+      return;
+    }
     console.error(error);
     task.status = "error";
     task.message = error.message || "传输失败";
@@ -492,6 +700,12 @@ async function processQueue() {
 }
 
 async function transferFile(task) {
+  if (!task.file) {
+    task.status = "needs-file";
+    task.message = "请重新选择同一文件以继续";
+    renderTask(task);
+    return;
+  }
   task.status = "hashing";
   task.message = "流式计算 SHA-256";
   renderTask(task);
@@ -499,17 +713,19 @@ async function transferFile(task) {
     task.progress = total ? loaded / total * 100 : 100;
     task.message = `计算 SHA-256 · ${formatBytes(loaded)}`;
     renderTask(task);
-  });
+  }, task.controller.signal);
+  ensureTaskActive(task);
 
   task.message = "向 A 主机登记文件";
   renderTask(task);
   const init = await requestControl({
     type: "init",
-    name: task.file.name,
-    size: task.file.size,
+    name: task.name,
+    size: task.size,
     chunkSize: 1024 * 1024,
     sha256: hash
   });
+  ensureTaskActive(task);
   if (init.instant) {
     task.status = "instant";
     task.progress = 100;
@@ -523,6 +739,9 @@ async function transferFile(task) {
   const received = new Set(upload.receivedChunks);
   task.status = "uploading";
   task.received = upload.receivedBytes;
+  task.totalBytes = upload.size;
+  task.runStartBytes = upload.receivedBytes;
+  task.transferStartedAt = performance.now();
   task.progress = upload.size ? task.received / upload.size * 100 : 100;
   task.samples = [{ time: performance.now(), bytes: task.received }];
   task.message = upload.resumed ? `从 ${formatBytes(task.received)} 处续传` : "4 路并发直传";
@@ -536,6 +755,9 @@ async function transferFile(task) {
   let cursor = 0;
   const workers = state.uploadLanes.map(async (channel, laneIndex) => {
     while (cursor < missing.length) {
+      ensureTaskActive(task);
+      await waitWhilePaused(task);
+      ensureTaskActive(task);
       const index = missing[cursor++];
       await sendChunk(task, channel, index, upload);
       task.received += Math.min(upload.chunkSize, upload.size - index * upload.chunkSize);
@@ -546,7 +768,11 @@ async function transferFile(task) {
       renderTask(task);
     }
   });
-  await Promise.all(workers);
+  const results = await Promise.allSettled(workers);
+  if (task.cancelled) throw new CancelledUploadError();
+  const failure = results.find(result => result.status === "rejected");
+  if (failure) throw failure.reason;
+  task.uploadFinishedAt = performance.now();
 
   task.status = "verifying";
   task.progress = 100;
@@ -555,6 +781,8 @@ async function transferFile(task) {
   const completed = await requestControl({ type: "finalize" });
   task.status = "done";
   task.progress = 100;
+  const elapsed = Math.max(1, (task.uploadFinishedAt - task.transferStartedAt) / 1000);
+  task.averageSpeed = Math.max(0, (task.received - task.runStartBytes) / elapsed);
   task.message = completed.deduped
     ? `合并到已有文件：${completed.file.name}`
     : `SHA-256 ${completed.sha256.slice(0, 12)}…`;
@@ -729,10 +957,33 @@ function disconnectPeer() {
   state.authenticated = false;
   state.selectedHost = null;
   state.files = [];
+  clearSavedSession();
   el.dropzone.disabled = true;
   el.roomCode.textContent = "—";
   renderFiles();
   setConnection("online", "C 已登录", "请选择要连接的 A 主机", "连接文件前需要输入 A 主机的独立连接密码。");
+}
+
+function saveSession(host, connectPassword) {
+  if (!host || !connectPassword) return;
+  sessionStorage.setItem("filedrop.hostSession", JSON.stringify({
+    roomId: host.roomId,
+    hostName: host.name || "A 主机",
+    connectPassword
+  }));
+}
+
+function loadSavedSession() {
+  try {
+    const value = JSON.parse(sessionStorage.getItem("filedrop.hostSession") || "null");
+    return value?.roomId && value?.connectPassword ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearSavedSession() {
+  sessionStorage.removeItem("filedrop.hostSession");
 }
 
 el.roomCode.textContent = state.room ? `${state.room.slice(0, 8)}…` : "无";
@@ -749,6 +1000,17 @@ async function copyField(input, button, label) {
 el.copyHostKey.addEventListener("click", () => copyField(el.hostAccessKey, el.copyHostKey, "复制 Key"));
 el.copyHostLink.addEventListener("click", () => copyField(el.hostAccessLink, el.copyHostLink, "复制链接"));
 el.refreshHostKey.addEventListener("click", refreshHostAccess);
+el.logout.addEventListener("click", async () => {
+  if (state.pc) state.pc.close();
+  clearSavedSession();
+  sessionStorage.removeItem("filedrop.uploadTasks");
+  try {
+    await fetch("/api/logout", { method: "POST" });
+  } finally {
+    location.replace("/login");
+  }
+});
+window.addEventListener("pagehide", persistTasks);
 el.connectButton.addEventListener("click", () => {
   if (state.pc) {
     disconnectPeer();
@@ -775,10 +1037,7 @@ el.cancelConnect.addEventListener("click", () => el.connectDialog.close());
 el.refresh.addEventListener("click", requestFiles);
 el.dropzone.addEventListener("click", () => el.fileInput.click());
 el.fileInput.addEventListener("change", () => {
-  for (const file of el.fileInput.files) {
-    if (file.size <= state.info.maxUpload) createTask(file);
-    else toast(`${file.name} 超出单文件上限`, "error");
-  }
+  addFiles(el.fileInput.files);
   el.fileInput.value = "";
 });
 el.fileList.addEventListener("click", event => {
@@ -805,15 +1064,14 @@ document.addEventListener("drop", event => {
   if (!state.connected || !event.dataTransfer?.files.length) return;
   event.preventDefault(); dragDepth = 0;
   el.dropOverlay.classList.remove("visible");
-  for (const file of event.dataTransfer.files) {
-    if (file.size <= state.info.maxUpload) createTask(file);
-    else toast(`${file.name} 超出单文件上限`, "error");
-  }
+  addFiles(event.dataTransfer.files);
 });
 
+restoreTasks();
 api("/api/info").then(info => {
   state.info = info;
   applyHostAccess(info);
+  el.logout.hidden = !info.authEnabled;
   el.uploadLimit.textContent = `单文件上限 ${formatBytes(info.maxUpload)}`;
   loadHosts(Boolean(state.room));
 }).catch(error => {

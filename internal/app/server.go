@@ -193,6 +193,7 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 		"maxParallel":   4,
 		"instantUpload": true,
 		"tls":           s.cfg.TLSCert != "",
+		"authEnabled":   s.auth != nil,
 	}
 	if s.p2p != nil {
 		payload["peer"] = s.p2p.Status()
