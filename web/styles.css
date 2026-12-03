@@ -1481,6 +1481,55 @@ main {
   border-top: 1px solid var(--line);
 }
 
+.download-queue {
+  display: grid;
+  gap: 8px;
+}
+
+.download-queue:empty {
+  display: none;
+}
+
+.download-task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin: 5px 0 10px;
+  padding: 12px 14px;
+  border: 1px solid rgba(36, 107, 75, 0.17);
+  border-radius: 12px;
+  background: var(--green-soft);
+}
+
+.download-task strong {
+  display: block;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.download-task .progress-track {
+  margin: 7px 0 5px;
+}
+
+.download-task small {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.download-task button {
+  padding: 6px 9px;
+  border: 1px solid rgba(164, 61, 50, 0.2);
+  border-radius: 8px;
+  color: #a43d32;
+  background: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .file-row {
   display: grid;
   grid-template-columns: 39px minmax(0, 1fr) 110px 94px 38px;

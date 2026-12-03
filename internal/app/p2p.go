@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pion/webrtc/v4"
@@ -465,16 +466,17 @@ func (a *PeerAgent) removeConnection(state *peerConnectionState) {
 }
 
 type peerConnectionState struct {
-	agent         *PeerAgent
-	pc            *webrtc.PeerConnection
-	mu            sync.RWMutex
-	sendMu        sync.Mutex
-	control       *webrtc.DataChannel
-	upload        *UploadSession
-	uploadLanes   map[string]*uploadLane
-	downloadDC    *webrtc.DataChannel
-	downloadMu    sync.Mutex
-	authenticated bool
+	agent          *PeerAgent
+	pc             *webrtc.PeerConnection
+	mu             sync.RWMutex
+	sendMu         sync.Mutex
+	control        *webrtc.DataChannel
+	upload         *UploadSession
+	uploadLanes    map[string]*uploadLane
+	downloadDC     *webrtc.DataChannel
+	downloadMu     sync.Mutex
+	downloadCancel atomic.Bool
+	authenticated  bool
 }
 
 type uploadLane struct {
@@ -564,6 +566,8 @@ func (s *peerConnectionState) handleControl(raw []byte) {
 			return
 		}
 		go s.handleDownload(message)
+	case "cancel-download":
+		s.downloadCancel.Store(true)
 	default:
 		s.send(map[string]any{"type": "error", "message": "不支持的控制消息: " + message.Type})
 	}
@@ -705,6 +709,7 @@ func (s *peerConnectionState) handleUploadPart(lane *uploadLane, raw []byte) {
 }
 
 func (s *peerConnectionState) handleDownload(message peerControlMessage) {
+	s.downloadCancel.Store(false)
 	name := sanitizeFileName(message.Name)
 	if name == "" {
 		s.send(map[string]any{"type": "error", "requestId": message.RequestID, "message": "文件名无效"})
@@ -737,6 +742,12 @@ func (s *peerConnectionState) handleDownload(message peerControlMessage) {
 	})
 	buffer := make([]byte, p2pWirePartSize)
 	for index := 0; ; index++ {
+		if s.downloadCancel.Load() {
+			s.send(map[string]any{
+				"type": "error", "requestId": message.RequestID, "message": "下载已取消",
+			})
+			return
+		}
 		count, readErr := file.Read(buffer)
 		if count > 0 {
 			frame := make([]byte, 4+count)

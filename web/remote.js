@@ -60,6 +60,7 @@ const el = {
   fileList: document.querySelector("#file-list"),
   fileCount: document.querySelector("#file-count"),
   totalSize: document.querySelector("#total-size"),
+  downloadQueue: document.querySelector("#download-queue"),
   refresh: document.querySelector("#refresh-files"),
   toast: document.querySelector("#toast-region"),
   dropOverlay: document.querySelector("#drop-overlay")
@@ -323,6 +324,9 @@ async function connect() {
       } else if (["failed", "disconnected", "closed"].includes(status)) {
         state.connected = false;
         state.authenticated = false;
+        if (state.download && !state.download.finished) {
+          abortDownload("P2P 连接中断，下载已取消");
+        }
         setConnection("offline", "P2P 已断开", "连接已断开", "请点击重新连接。");
         el.dropzone.disabled = true;
       }
@@ -839,9 +843,13 @@ function addSpeed(task) {
 
 async function startDownload(file) {
   if (!state.connected) return;
-  if (state.download) {
-    toast("已有下载任务正在进行", "error");
-    return;
+  if (state.download && !state.download.finished) {
+    if (performance.now() - state.download.lastActivity < 45000) {
+      renderDownloadTask();
+      toast("已有下载任务正在进行，可在文件列表上方查看或取消", "error");
+      return;
+    }
+    await abortDownload("上一次下载长时间无数据，已自动取消");
   }
   try {
     let writer = null;
@@ -878,14 +886,16 @@ async function startDownload(file) {
     }
     state.download = {
       file, writer, memoryParts, tempHandle, tempRoot, tempName, directSave,
-      writeQueue: Promise.resolve(), received: 0
+      writeQueue: Promise.resolve(), received: 0, size: file.size,
+      startedAt: performance.now(), lastActivity: performance.now(), state: "接收中"
     };
+    renderDownloadTask();
     const start = await requestControl({ type: "download", name: file.name });
     if (start.size !== undefined) state.download.size = start.size;
     toast(`开始读取 ${file.name}`);
   } catch (error) {
     if (error.name !== "AbortError") toast(error.message, "error");
-    state.download = null;
+    await abortDownload(error.message || "下载失败", false);
   }
 }
 
@@ -900,6 +910,8 @@ function receiveDownloadFrame(raw) {
   }
   const data = bytes.subarray(4);
   download.received += data.length;
+  download.lastActivity = performance.now();
+  download.state = "接收中";
   download.writeQueue = download.writeQueue.then(async () => {
     if (download.writer) {
       await download.writer.write(data);
@@ -928,15 +940,23 @@ async function finishDownload() {
       triggerBlobDownload(blob, download.file.name);
       toast(`下载已发送到浏览器：${download.file.name}`);
     }
+    download.finished = true;
+    download.state = "已交给浏览器";
+    renderDownloadTask();
+    setTimeout(() => {
+      if (state.download === download) {
+        state.download = null;
+        renderDownloadTask();
+      }
+    }, 2500);
   } catch (error) {
-    toast(error.message, "error");
+    await abortDownload(error.message || "下载保存失败");
   } finally {
     if (download.tempHandle && download.tempRoot && download.tempName) {
       setTimeout(() => {
         download.tempRoot.removeEntry(download.tempName).catch(() => {});
       }, 120000);
     }
-    state.download = null;
   }
 }
 
@@ -947,6 +967,65 @@ function triggerBlobDownload(blob, name) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
+
+async function abortDownload(message, notify = true) {
+  const download = state.download;
+  if (!download) {
+    renderDownloadTask();
+    return;
+  }
+  state.download = null;
+  try {
+    state.control?.send(JSON.stringify({ type: "cancel-download", requestId: newID() }));
+  } catch {}
+  try {
+    if (download.writer && !download.finished) await download.writer.abort();
+  } catch {}
+  if (download.tempRoot && download.tempName) {
+    download.tempRoot.removeEntry(download.tempName).catch(() => {});
+  }
+  renderDownloadTask();
+  if (notify && message) toast(message, "error");
+}
+
+function renderDownloadTask() {
+  const download = state.download;
+  el.downloadQueue.replaceChildren();
+  if (!download) return;
+  const elapsed = Math.max(0.2, (performance.now() - download.startedAt) / 1000);
+  const speed = download.received / elapsed;
+  const progress = download.size ? Math.min(100, download.received / download.size * 100) : 0;
+  const row = document.createElement("div");
+  row.className = "download-task";
+  const body = document.createElement("div");
+  const title = document.createElement("strong");
+  title.textContent = `读取：${download.file.name}`;
+  const track = document.createElement("div");
+  track.className = "progress-track";
+  const bar = document.createElement("div");
+  bar.className = "progress-bar";
+  bar.style.width = `${progress}%`;
+  track.append(bar);
+  const detail = document.createElement("small");
+  detail.textContent = `${download.state} · ${formatBytes(download.received)} / ${formatBytes(download.size)} · ${formatRate(speed)}`;
+  body.append(title, track, detail);
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.textContent = download.finished ? "完成" : "取消";
+  cancel.disabled = download.finished;
+  cancel.addEventListener("click", () => abortDownload("下载已取消"));
+  row.append(body, cancel);
+  el.downloadQueue.append(row);
+}
+
+setInterval(() => {
+  if (!state.download) return;
+  if (!state.download.finished && performance.now() - state.download.lastActivity > 45000) {
+    abortDownload("下载超过 45 秒没有数据，已自动取消");
+    return;
+  }
+  renderDownloadTask();
+}, 500);
 
 function renderFiles() {
   el.fileList.replaceChildren();
@@ -987,6 +1066,9 @@ function renderFiles() {
 }
 
 function disconnectPeer() {
+  if (state.download && !state.download.finished) {
+    abortDownload("连接已断开，下载已取消", false);
+  }
   if (state.pc) state.pc.close();
   state.pc = null;
   state.control = null;
