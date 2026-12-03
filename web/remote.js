@@ -858,6 +858,8 @@ async function startDownload(file) {
     let tempRoot = null;
     let tempName = null;
     let directSave = false;
+    let streamPort = null;
+    let streamId = null;
     if ("showSaveFilePicker" in window) {
       try {
         const handle = await window.showSaveFilePicker({ suggestedName: file.name });
@@ -868,6 +870,37 @@ async function startDownload(file) {
       }
     }
     if (!writer) {
+      const serviceWorker = await ensureStreamWorker();
+      if (serviceWorker) {
+        streamId = newID();
+        const channel = new MessageChannel();
+        streamPort = channel.port1;
+        const registered = new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error("下载流初始化超时")), 5000);
+          streamPort.onmessage = event => {
+            if (event.data?.type === "registered") {
+              clearTimeout(timeout);
+              resolve();
+            } else if (event.data?.type === "cancelled") {
+              abortDownload("下载已取消", false);
+            }
+          };
+        });
+        serviceWorker.postMessage({
+          type: "register",
+          id: streamId,
+          filename: file.name,
+          size: file.size
+        }, [channel.port2]);
+        try {
+          await registered;
+        } catch {
+          streamPort = null;
+          streamId = null;
+        }
+      }
+    }
+    if (!writer && !streamPort) {
       try {
         if (navigator.storage?.getDirectory) {
           tempRoot = await navigator.storage.getDirectory();
@@ -885,17 +918,45 @@ async function startDownload(file) {
       }
     }
     state.download = {
-      file, writer, memoryParts, tempHandle, tempRoot, tempName, directSave,
+      file, writer, memoryParts, tempHandle, tempRoot, tempName, directSave, streamPort, streamId,
       writeQueue: Promise.resolve(), received: 0, size: file.size,
       startedAt: performance.now(), lastActivity: performance.now(), state: "接收中"
     };
     renderDownloadTask();
+    if (streamPort) {
+      const link = document.createElement("a");
+      link.href = `/__filedrop_stream/${encodeURIComponent(streamId)}`;
+      link.download = file.name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+    }
     const start = await requestControl({ type: "download", name: file.name });
     if (start.size !== undefined) state.download.size = start.size;
     toast(`开始读取 ${file.name}`);
   } catch (error) {
     if (error.name !== "AbortError") toast(error.message, "error");
     await abortDownload(error.message || "下载失败", false);
+  }
+}
+
+async function ensureStreamWorker() {
+  if (!window.isSecureContext || !("serviceWorker" in navigator)) return null;
+  try {
+    await navigator.serviceWorker.register("/stream-sw.js", { scope: "/" });
+    const registration = await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise(resolve => {
+        const timeout = setTimeout(resolve, 2500);
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          clearTimeout(timeout);
+          resolve();
+        }, { once: true });
+      });
+    }
+    return navigator.serviceWorker.controller;
+  } catch {
+    return null;
   }
 }
 
@@ -912,6 +973,11 @@ function receiveDownloadFrame(raw) {
   download.received += data.length;
   download.lastActivity = performance.now();
   download.state = "接收中";
+  if (download.streamPort) {
+    const copy = data.slice();
+    download.streamPort.postMessage({ type: "chunk", data: copy.buffer }, [copy.buffer]);
+    return;
+  }
   download.writeQueue = download.writeQueue.then(async () => {
     if (download.writer) {
       await download.writer.write(data);
@@ -926,6 +992,20 @@ async function finishDownload() {
   if (!download) return;
   try {
     await download.writeQueue;
+    if (download.streamPort) {
+      download.streamPort.postMessage({ type: "done" });
+      download.finished = true;
+      download.state = "已交给浏览器";
+      renderDownloadTask();
+      toast(`下载完成：${download.file.name}`);
+      setTimeout(() => {
+        if (state.download === download) {
+          state.download = null;
+          renderDownloadTask();
+        }
+      }, 2500);
+      return;
+    }
     if (download.writer) {
       await download.writer.close();
       if (download.directSave) {
@@ -980,6 +1060,9 @@ async function abortDownload(message, notify = true) {
   } catch {}
   try {
     if (download.writer && !download.finished) await download.writer.abort();
+  } catch {}
+  try {
+    download.streamPort?.postMessage({ type: "error", message: message || "下载已取消" });
   } catch {}
   if (download.tempRoot && download.tempName) {
     download.tempRoot.removeEntry(download.tempName).catch(() => {});
