@@ -43,7 +43,7 @@ A 不再输入 C 的管理密码。C 本机管理页面生成一次性 A 接入 
 
 ```mermaid
 flowchart LR
-    B["B · 异网副机<br/>Edge / Chrome"]
+    B["B · 异网副机<br/>Edge / Chrome / Firefox"]
     A["A · 接收主机<br/>Windows + FileDrop.exe"]
     C["C · 公网信令端<br/>在线主机发现 / SDP"]
 
@@ -82,7 +82,7 @@ flowchart LR
 - **暂停与取消** — 单个上传任务可暂停、继续或取消，已传分片保留用于续传。
 - **配置页自动退出** — 未完成配置时关闭浏览器，后台配置进程会在数秒后自动结束。
 - **完整校验** — 上传完成后 A 重新计算整文件 SHA-256，不匹配则重置分片状态。
-- **流式下载** — 支持 Chrome/Edge 文件系统访问 API，将大文件边接收边写入磁盘。
+- **兼容大文件下载** — 优先直写文件系统，其次使用 OPFS 临时文件，Firefox/HTTP 环境可回退到浏览器兼容下载。
 - **只上传与读取** — 浏览器端没有删除 A 文件的接口。
 - **自定义保存位置** — A 首次配置时可选择任意本地文件夹。
 - **Windows 系统托盘** — 无命令窗口，托盘菜单可打开页面、数据目录、重新配置或退出。
@@ -151,7 +151,7 @@ Linux 使用 `xdg-open` 打开浏览器；如果有 `zenity`，配置向导可�
 
 ### B 发起连接
 
-1. 用最新版 Edge 或 Chrome 打开 C 的主访问地址。
+1. 用最新版 Edge、Chrome 或 Firefox 打开 C 的主访问地址。
 2. 输入 C 登录密码。
 3. 在“可连接主机”列表中选择 A。
 4. 输入 A 主机连接密码。
@@ -175,7 +175,7 @@ Linux 使用 `xdg-open` 打开浏览器；如果有 `zenity`，配置向导可�
 | 组件 | 要求 |
 | --- | --- |
 | A / C 操作系统 | Windows 10/11 x64 或主流 Linux x64 |
-| B 浏览器 | 最新版 Microsoft Edge 或 Google Chrome |
+| B 浏览器 | 最新版 Microsoft Edge、Google Chrome 或 Mozilla Firefox |
 | 构建源码 | Go 1.24+ |
 | 默认端口 | TCP `7066` |
 

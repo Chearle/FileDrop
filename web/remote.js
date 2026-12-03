@@ -846,17 +846,39 @@ async function startDownload(file) {
   try {
     let writer = null;
     let memoryParts = null;
+    let tempHandle = null;
+    let tempRoot = null;
+    let tempName = null;
+    let directSave = false;
     if ("showSaveFilePicker" in window) {
-      const handle = await window.showSaveFilePicker({ suggestedName: file.name });
-      const writable = await handle.createWritable();
-      writer = writable;
-    } else if (file.size <= 200 * 1024 * 1024) {
-      memoryParts = [];
-    } else {
-      throw new Error("当前浏览器不支持大文件流式保存，请使用最新版 Edge 或 Chrome");
+      try {
+        const handle = await window.showSaveFilePicker({ suggestedName: file.name });
+        writer = await handle.createWritable();
+        directSave = true;
+      } catch (error) {
+        if (error.name === "AbortError") throw error;
+      }
+    }
+    if (!writer) {
+      try {
+        if (navigator.storage?.getDirectory) {
+          tempRoot = await navigator.storage.getDirectory();
+          tempName = `.filedrop-download-${Date.now()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
+          tempHandle = await tempRoot.getFileHandle(tempName, { create: true });
+          writer = await tempHandle.createWritable();
+        }
+      } catch {
+        writer = null;
+        tempHandle = null;
+      }
+      if (!writer) {
+        memoryParts = [];
+        toast("当前为兼容下载模式，大文件需要足够的浏览器临时存储空间");
+      }
     }
     state.download = {
-      file, writer, memoryParts, writeQueue: Promise.resolve(), received: 0
+      file, writer, memoryParts, tempHandle, tempRoot, tempName, directSave,
+      writeQueue: Promise.resolve(), received: 0
     };
     const start = await requestControl({ type: "download", name: file.name });
     if (start.size !== undefined) state.download.size = start.size;
@@ -894,21 +916,36 @@ async function finishDownload() {
     await download.writeQueue;
     if (download.writer) {
       await download.writer.close();
-      toast(`下载完成：${download.file.name}`);
+      if (download.directSave) {
+        toast(`下载完成：${download.file.name}`);
+      } else if (download.tempHandle) {
+        const file = await download.tempHandle.getFile();
+        triggerBlobDownload(file, download.file.name);
+        toast(`下载已发送到浏览器：${download.file.name}`);
+      }
     } else {
       const blob = new Blob(download.memoryParts);
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = download.file.name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-      toast(`下载完成：${download.file.name}`);
+      triggerBlobDownload(blob, download.file.name);
+      toast(`下载已发送到浏览器：${download.file.name}`);
     }
   } catch (error) {
     toast(error.message, "error");
   } finally {
+    if (download.tempHandle && download.tempRoot && download.tempName) {
+      setTimeout(() => {
+        download.tempRoot.removeEntry(download.tempName).catch(() => {});
+      }, 120000);
+    }
     state.download = null;
   }
+}
+
+function triggerBlobDownload(blob, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
 function renderFiles() {
